@@ -164,7 +164,8 @@ const nOf=c=>parseInt(c.l),tabs=g=>[...new Set(g.cs.map(c=>c.k).filter(Boolean))
 // أرقام الخيارات المعروضة: كلها، أو خيارات الصحن أو البوكس فقط
 const idx=g=>{const a=g.cs.map((_,j)=>j);return tabs(g).length?a.filter(j=>kOf(g,g.cs[j])===cur.tab):a};
 const long=g=>{const a=idx(g);return g.max<2&&a.length>12&&nOf(g.cs[a[0]])===1&&nOf(g.cs[a[1]])===2};
-const quick=g=>{const a=idx(g);return long(g)?a.filter((j,n)=>n===0||nOf(g.cs[j])%5===0):a};
+// الصحن: زر حبة واحدة فقط والباقي بزر + أو كتابة العدد
+const quick=g=>{const a=idx(g);return tabs(g).length&&cur.tab==='صحن'?a.slice(0,1):long(g)?a.filter((j,n)=>n===0||nOf(g.cs[j])%5===0):a};
 // إذا كان النوع ميكس (ورق عنب وملفوف) صارت لكل واحد حرارته. حرارة الملفوف محفوظة في الخانة الأخيرة من sel
 const isType=g=>['ورق عنب','ملفوف'].every(n=>g.cs.some(c=>c.l===n)),isHeat=g=>g.t.includes('حرارة');
 const mixed=(it,sel)=>{const k=it.g.findIndex(isType);return k>=0&&(sel[k]||[]).some(j=>/ميكس/.test(it.g[k].cs[j].l))};
