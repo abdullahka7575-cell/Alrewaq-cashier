@@ -106,7 +106,10 @@ const G=(t,cs,o={})=>({t,max:1,priced:false,...o,cs:cs.map(c=>Array.isArray(c)?{
 const TYPES=['محلي','سفري','توصيل'],KEY='rewaq-pos-1';
 let S={menu:copy(MENU),cart:[],type:1,held:[],orders:[],seq:1,day:1};
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.menu){S={...S,...d};
- if(d.mv!==MENU_V){const o=d.menu,m=copy(MENU);o.items.filter(x=>/^n\d+$/.test(x.id)).forEach(x=>m.items.push({...x,c:Math.max(0,m.cats.indexOf(o.cats[x.c]))}));S.oldMenu=o;S.menu=m}}}catch{}
+ if(d.mv===2){const x=S.menu.items.find(i=>i.id==='item-mantoo-unified'),g=x&&x.g[0];
+  // المنتو صار بالقطعة: نحدّثه وحده إذا ما عدّله المستخدم، ونصحح الطلبات المفتوحة
+  if(g&&x.g.length===1&&g.cs.length===20&&g.cs.every((c,j)=>c.p===(j+1)*5)){const n=copy(MENU.items.find(i=>i.id===x.id));x.p=n.p;x.g=n.g;[S.cart,...S.held.map(h=>h.lines)].flat().forEach(l=>{if(l.id===x.id&&l.sel?.[0])l.sel[0]=l.sel[0].map(j=>(j+1)*5-1)})}
+ }else if(d.mv!==MENU_V){const o=d.menu,m=copy(MENU);o.items.filter(x=>/^n\d+$/.test(x.id)).forEach(x=>m.items.push({...x,c:Math.max(0,m.cats.indexOf(o.cats[x.c]))}));S.oldMenu=o;S.menu=m}}}catch{}
 S.mv=MENU_V;S.days=S.days||[];
 if(!S.serial){S.orders.forEach((o,i)=>{o.serial=i+1;o.id=o.day+'-'+o.no});S.serial=S.orders.length+1}
 
