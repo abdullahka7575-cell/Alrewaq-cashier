@@ -25,6 +25,7 @@ button:disabled{opacity:.45;cursor:default}
 .on,.go{background:var(--main);border-color:var(--main);color:#fff}
 .go{font-weight:700;min-height:54px}
 .link{border:0;background:none;color:var(--text-main);padding:6px 8px}
+.chips button{padding:6px 8px;font-size:15px}
 input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px 12px;width:100%}
 input[type=checkbox]{width:22px;min-height:22px;accent-color:#780f16}
 header{background:#780f16;color:#fff;display:flex;align-items:center;gap:8px 14px;padding:8px 16px;flex-wrap:wrap}
@@ -35,7 +36,7 @@ nav button{background:none;border:0;color:#fff}nav button.on{background:#fff;col
 main{flex:1;overflow:auto}
 #sale{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px)}
 #menu{overflow:auto;padding:14px 16px 24px}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
 #menu h2{font-size:17px;margin:18px 0 8px}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .item{min-height:104px;border:0;border-radius:16px;background:var(--soft);text-align:start;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
@@ -49,7 +50,7 @@ main{flex:1;overflow:auto}
 #lines{flex:1;overflow:auto;padding:0 12px}
 .ln{padding:10px 0;border-bottom:1px solid var(--line)}
 .ln>button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;background:none;padding:0;text-align:start;min-height:0}
-.ln small{display:block;color:var(--mute);font-size:14px}
+.ln>button>b,.rec>b{white-space:nowrap;flex:none}.ln small{display:block;color:var(--mute);font-size:14px}
 .qty{display:flex;align-items:center;gap:6px;margin-top:6px}.qty button{width:44px;padding:0;font-size:20px}.qty b{min-width:28px;text-align:center}.qty .link{width:auto;font-size:15px;margin-inline-start:auto}
 .foot{padding:12px;background:var(--soft);display:grid;gap:8px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -104,12 +105,23 @@ const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const num=v=>Math.max(0,Math.round((parseFloat(String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.'))||0)*100)/100),sar=n=>(Math.round(n*100)/100)+' ر.س';
 const G=(t,cs,o={})=>({t,max:1,priced:false,...o,cs:cs.map(c=>Array.isArray(c)?{l:c[0],p:c[1]}:{l:c,p:0})});
 const TYPES=['محلي','سفري','توصيل'],KEY='rewaq-pos-1';
+// فصل «ورق عنب وملفوف» إلى ثلاثة أقسام مع بقاء أسعار المستخدم وتعديلاته، ونقل الطلبات المفتوحة معها
+function splitWaraq(menu,lines){const ID='item-waraq-malfoof-unified',W='ورق عنب',M='ملفوف',k=menu.cats.indexOf('ورق عنب وملفوف'),at=menu.items.findIndex(x=>x.id===ID),x=menu.items[at];
+ if(k<0||!x||menu.cats.includes(M))return;
+ const ti=x.g.findIndex(g=>[W,M].every(n=>g.cs.some(c=>c.l===n))),hi=x.g.findIndex(g=>g.t.includes('حرارة'));if(ti<0||hi<0)return;
+ const rest=x.g.map((g,i)=>i).filter(i=>i!==ti&&i!==hi),names=x.g[ti].cs.map(c=>c.l),heat=t=>({...copy(x.g[hi]),t}),base=()=>rest.map(i=>copy(x.g[i]));
+ menu.cats.splice(k,0,W,M);menu.items.forEach(y=>{if(y.c>=k)y.c+=2});
+ const one=(id,n,c)=>({...copy(x),id,c,n,d:'',img:`img/${id.slice(5)}.jpg`,g:[...base(),heat('الحرارة')]}),mix={...x,c:k+2,d:'',g:[...base(),heat('حرارة ورق العنب'),heat('حرارة الملفوف')]};
+ menu.items.splice(at,1,one('item-waraq',W,k),one('item-malfoof',M,k+1),mix);
+ lines.forEach(l=>{if(l.id!==ID||!l.sel)return;const n=names[(l.sel[ti]||[])[0]],a=rest.map(i=>l.sel[i]||[]),h=l.sel[hi]||[];
+  if(n===W||n===M){l.id=n===W?'item-waraq':'item-malfoof';l.n=n;l.sel=[...a,h,[]]}else l.sel=[...a,h,l.sel[x.g.length]||[],[]];l.o=l.o.replace(/(^|، )النوع: [^،]*(، )?/,(m,p,q)=>p&&q?p:'')})}
 let S={menu:copy(MENU),cart:[],type:1,held:[],orders:[],seq:1,day:1};
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.menu){S={...S,...d};
  if(d.mv===2){const x=S.menu.items.find(i=>i.id==='item-mantoo-unified'),g=x&&x.g[0];
   // المنتو صار بالقطعة: نحدّثه وحده إذا ما عدّله المستخدم، ونصحح الطلبات المفتوحة
   if(g&&x.g.length===1&&g.cs.length===20&&g.cs.every((c,j)=>c.p===(j+1)*5)){const n=copy(MENU.items.find(i=>i.id===x.id));x.p=n.p;x.g=n.g;[S.cart,...S.held.map(h=>h.lines)].flat().forEach(l=>{if(l.id===x.id&&l.sel?.[0])l.sel[0]=l.sel[0].map(j=>(j+1)*5-1)})}
- }else if(d.mv!==MENU_V){const o=d.menu,m=copy(MENU);o.items.filter(x=>/^n\d+$/.test(x.id)).forEach(x=>m.items.push({...x,c:Math.max(0,m.cats.indexOf(o.cats[x.c]))}));S.oldMenu=o;S.menu=m}}}catch{}
+ }else if(!(d.mv>1)){const o=d.menu,m=copy(MENU);o.items.filter(x=>/^n\d+$/.test(x.id)).forEach(x=>m.items.push({...x,c:Math.max(0,m.cats.indexOf(o.cats[x.c]))}));S.oldMenu=o;S.menu=m}}}catch{}
+if(!(S.mv>=4))splitWaraq(S.menu,[S.cart,...S.held.map(h=>h.lines)].flat());
 S.mv=MENU_V;S.days=S.days||[];
 if(!S.serial){S.orders.forEach((o,i)=>{o.serial=i+1;o.id=o.day+'-'+o.no});S.serial=S.orders.length+1}
 
