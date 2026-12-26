@@ -115,13 +115,18 @@ function splitWaraq(menu,lines){const ID='item-waraq-malfoof-unified',W='ورق 
  menu.items.splice(at,1,one('item-waraq',W,k),one('item-malfoof',M,k+1),mix);
  lines.forEach(l=>{if(l.id!==ID||!l.sel)return;const n=names[(l.sel[ti]||[])[0]],a=rest.map(i=>l.sel[i]||[]),h=l.sel[hi]||[];
   if(n===W||n===M){l.id=n===W?'item-waraq':'item-malfoof';l.n=n;l.sel=[...a,h,[]]}else l.sel=[...a,h,l.sel[x.g.length]||[],[]];l.o=l.o.replace(/(^|، )النوع: [^،]*(، )?/,(m,p,q)=>p&&q?p:'')})}
+// بيع ورق العنب والملفوف بالقطعة: من 1 إلى 9 بريال للقطعة، قبل الأحجام الموجودة
+function addPieces(menu,lines){['item-waraq','item-malfoof','item-waraq-malfoof-unified'].forEach(id=>{const x=menu.items.find(i=>i.id===id),k=x?x.g.findIndex(g=>g.priced):-1;
+ if(k<0||x.g[k].cs.some(c=>parseInt(c.l)<10))return;
+ x.g[k].cs.unshift(...Array.from({length:9},(_,i)=>({l:i?`${i+1} قطع`:'1 قطعة',p:i+1})));x.p=1;
+ lines.forEach(l=>{if(l.id===id&&l.sel?.[k])l.sel[k]=l.sel[k].map(j=>j+9)})})}
 let S={menu:copy(MENU),cart:[],type:1,held:[],orders:[],seq:1,day:1};
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.menu){S={...S,...d};
  if(d.mv===2){const x=S.menu.items.find(i=>i.id==='item-mantoo-unified'),g=x&&x.g[0];
   // المنتو صار بالقطعة: نحدّثه وحده إذا ما عدّله المستخدم، ونصحح الطلبات المفتوحة
   if(g&&x.g.length===1&&g.cs.length===20&&g.cs.every((c,j)=>c.p===(j+1)*5)){const n=copy(MENU.items.find(i=>i.id===x.id));x.p=n.p;x.g=n.g;[S.cart,...S.held.map(h=>h.lines)].flat().forEach(l=>{if(l.id===x.id&&l.sel?.[0])l.sel[0]=l.sel[0].map(j=>(j+1)*5-1)})}
  }else if(!(d.mv>1)){const o=d.menu,m=copy(MENU);o.items.filter(x=>/^n\d+$/.test(x.id)).forEach(x=>m.items.push({...x,c:Math.max(0,m.cats.indexOf(o.cats[x.c]))}));S.oldMenu=o;S.menu=m}}}catch{}
-if(!(S.mv>=4))splitWaraq(S.menu,[S.cart,...S.held.map(h=>h.lines)].flat());
+{const L=[S.cart,...S.held.map(h=>h.lines)].flat();if(!(S.mv>=4))splitWaraq(S.menu,L);if(!(S.mv>=5))addPieces(S.menu,L)}
 S.mv=MENU_V;S.days=S.days||[];
 if(!S.serial){S.orders.forEach((o,i)=>{o.serial=i+1;o.id=o.day+'-'+o.no});S.serial=S.orders.length+1}
 
@@ -153,15 +158,15 @@ function report(){const x=stats(S.day),bars=(t,R,f)=>{const mx=Math.max(1,...R.m
  ${S.days.length?`<h2 style="font-size:18px;margin-top:32px">الأيام المقفلة</h2>${S.days.slice(-60).reverse().map(d=>`<div class="rec"><div><b>يوم ${d.day}</b><small>أُغلق ${time(d.at)}، ${d.n} فاتورة</small></div><b>${sar(d.t)}</b><button data-a="oldday" data-i="${d.day}">التفاصيل</button></div>`).join('')}`:''}</div>`}
 function edit(){return `<div class="page"><h2>الأصناف والأسعار</h2><button class="go" data-a="new">إضافة صنف</button>${S.menu.items.map(x=>`<div class="rec">${x.img?`<img class="th" alt="" src="${esc(x.img)}">`:''}<div><b>${esc(x.n)}</b><small>${esc(S.menu.cats[x.c])}${x.g.length?'، '+esc(x.g.map(g=>g.t).join('، ')):''}${x.off?'، موقوف':''}</small></div><b>${sar(x.p)}</b><button data-a="toggle" data-i="${esc(x.id)}">${x.off?'تشغيل':'إيقاف'}</button><button data-a="editit" data-i="${esc(x.id)}">تعديل</button></div>`).join('')}</div>`}
 // القوائم الطويلة جدًا (مثل 100 حبة): أزرار مختصرة وخانة يكتب فيها العدد
-const long=g=>g.max<2&&g.cs.length>40;
-const quick=g=>{const a=g.cs.map((_,j)=>j);return long(g)?a.filter(j=>j===0||(j+1)%5===0):a};
+const nOf=c=>parseInt(c.l),long=g=>g.max<2&&g.cs.length>12&&nOf(g.cs[0])===1&&nOf(g.cs[1])===2;
+const quick=g=>{const a=g.cs.map((_,j)=>j);return long(g)?a.filter(j=>j===0||nOf(g.cs[j])%5===0):a};
 // إذا كان النوع ميكس (ورق عنب وملفوف) صارت لكل واحد حرارته. حرارة الملفوف محفوظة في الخانة الأخيرة من sel
 const isType=g=>['ورق عنب','ملفوف'].every(n=>g.cs.some(c=>c.l===n)),isHeat=g=>g.t.includes('حرارة');
 const mixed=(it,sel)=>{const k=it.g.findIndex(isType);return k>=0&&(sel[k]||[]).some(j=>/ميكس/.test(it.g[k].cs[j].l))};
 const groups=(it,sel)=>{const m=mixed(it,sel),L=it.g.map((g,i)=>({g,i,t:g.t})),k=L.findIndex(x=>isType(x.g)),h=L.findIndex(x=>isHeat(x.g));if(k<0||h<0)return L;
  const [H]=L.splice(h,1),at=L.findIndex(x=>isType(x.g))+1;L.splice(at,0,...(m?[{...H,t:'حرارة ورق العنب'},{...H,i:it.g.length,t:'حرارة الملفوف'}]:[H]));return L};
 const gAt=i=>cur.it.g[i]||cur.it.g.find(isHeat);
-const stepper=(g,i)=>{const j=cur.sel[i][0]??-1;return `<div class="step"><button data-a="step" data-i="${i}" data-j="1" aria-label="زيادة" ${j>=g.cs.length-1?'disabled':''}>+</button><input id="st${i}" data-st="${i}" inputmode="numeric" autocomplete="off" aria-label="${esc(g.t)}" placeholder="اكتب العدد من 1 إلى ${g.cs.length}" value="${j<0?'':parseInt(g.cs[j].l)}"><button data-a="step" data-i="${i}" data-j="-1" aria-label="إنقاص" ${j<1?'disabled':''}>−</button></div>`};
+const stepper=(g,i)=>{const j=cur.sel[i][0]??-1;return `<div class="step"><button data-a="step" data-i="${i}" data-j="1" aria-label="زيادة" ${j>=g.cs.length-1?'disabled':''}>+</button><input id="st${i}" data-st="${i}" inputmode="numeric" autocomplete="off" aria-label="${esc(g.t)}" placeholder="اكتب العدد" value="${j<0?'':parseInt(g.cs[j].l)}"><button data-a="step" data-i="${i}" data-j="-1" aria-label="إنقاص" ${j<1?'disabled':''}>−</button></div>`};
 function pick(){const it=cur.it,L=groups(it,cur.sel),miss=L.find(x=>!cur.sel[x.i]?.length);
  show(esc(it.n),`<b class="big">${sar(price(it,cur.sel))}</b><button class="go" data-a="add" ${miss?'disabled':''}>${miss?'اختر '+esc(miss.t):cur.at>=0?'حفظ التعديل':'أضف للطلب'}</button>`,
  (/\d/.test(it.d||'')&&it.g.length?`<p style="color:var(--mute)">${esc(it.d)}</p>`:'')+`<div class="gs">${L.map(({g,i,t},k)=>`<section class="${g.cs.length>3||(isType(g)&&mixed(it,cur.sel)&&L.slice(0,k).filter(x=>x.g.cs.length<4).length%2===0)?'full':''}"><h3>${esc(t)} ${g.max>1?`<small>إلى ${g.max} خيارات</small>`:''}</h3>${long(g)?stepper(g,i):''}<div class="opts ${g.cs.length>12?'many':g.cs.length<4?'few':''}">${quick(g).map(j=>[g.cs[j],j]).map(([c,j])=>`<button data-a="opt" data-i="${i}" data-j="${j}" aria-pressed="${cur.sel[i].includes(j)}" class="${cur.sel[i].includes(j)?'on':''}">${esc(c.l)}${c.p?`<br><b>${g.priced?'':'+'}${sar(c.p)}</b>`:''}</button>`).join('')}</div></section>`).join('')}</div><input id="note" style="margin-top:14px" value="${esc(cur.note)}" aria-label="ملاحظة" placeholder="ملاحظة (اختياري)">`);$('dlg').classList.add('wide')}
