@@ -33,4 +33,15 @@ foreach($t in 'كاشير الرواق العنابي','other program'){$x=New-O
   const k = JSON.parse(fs.readFileSync(path.join(D, 'link.json'), 'utf8')); if (!k.secret.dpapi) throw new Error('key not protected');
   p.kill(); await W(800); p = run({ ALREWAQ_NO_WINDOW: '1' }); console.log('restarted linked:', (await up()).linked);
   const i = await post('/api/invoice', { uid: 'smoke-0001', lines: [{ n: 'منتو', p: 7, q: 1 }], pay: ['cash'] }); await W(5000); const s = await up(); console.log('invoice', i[0], i[1].no, 'waiting', s.waiting, 'refused', s.refused, s.error); if (i[0] !== 200 || s.waiting || s.refused) process.exitCode = 1; p.kill();
+  // Self-install, then two updates from a local stand-in for the release page: a tampered one is refused, a good one is used at the next opening.
+  await W(1500);
+  const cr = require('crypto'), H = b => cr.createHash('sha256').update(b).digest('hex'), home = path.join(D, 'AlrewaqCashier.exe'), orig = fs.readFileSync(path.join(__dirname, '..', 'dist', 'AlrewaqCashier.exe')), next = Buffer.concat([orig, Buffer.from('next')]);
+  if (H(fs.readFileSync(home)) !== H(orig)) throw new Error('not installed');
+  console.log('shortcut:', execSync(`powershell -NoProfile -Command "(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Alrewaq Cashier.lnk')).TargetPath"`).toString().trim());
+  let digest = H(Buffer.from('other')); const rel = require('http').createServer((q, a) => q.url === '/f' ? a.end(next) : a.end(JSON.stringify({ assets: [{ name: 'AlrewaqCashier.exe', digest: 'sha256:' + digest, browser_download_url: 'http://127.0.0.1:8500/f' }] }))).listen(8500, '127.0.0.1');
+  const go = () => spawn(home, [], { env: { ...process.env, ALREWAQ_DATA: D, ALREWAQ_SANDBOX: '1', ALREWAQ_NO_WINDOW: '1', ALREWAQ_RELEASE: 'http://127.0.0.1:8500/r' }, stdio: 'ignore' });
+  p = go(); await up(); await W(9000); if (H(fs.readFileSync(home)) !== H(orig)) throw new Error('tampered update accepted'); p.kill(); await W(800);
+  digest = H(next); p = go(); await up(); await W(9000); if (H(fs.readFileSync(home)) !== H(next)) throw new Error('update not installed'); if ((await up()).build !== H(orig)) throw new Error('restarted during work');
+  const p2 = go(); await W(4000); const z = await up(); console.log('after update: new copy in use', z.build === H(next), 'still linked', z.linked); if (z.build !== H(next) || !z.linked) process.exitCode = 1; p2.kill(); p.kill(); rel.close();
+  console.log(fs.readFileSync(path.join(D, 'log.txt'), 'utf8').split('\n').filter(l => /install|updat|replac|shortcut/.test(l)).join('\n'));
 })().catch(e => { console.error(e); process.exit(1); });

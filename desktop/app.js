@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFile, execFileSync } = require('child_process');
 const Z = require('../zatca/zatca.js'), { makeCsr } = require('./csr.js'), { Store } = require('./store.js');
 let sea = null; try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
-const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.1.0';
+const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.2.0';
 const DATA = process.env.ALREWAQ_DATA || path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), '.local', 'share'), 'AlrewaqCashier');
 const ENVS = process.env.ALREWAQ_SANDBOX ? ['core', 'simulation', 'developer-portal'] : ['core', 'simulation'];
 fs.mkdirSync(DATA, { recursive: true });
@@ -14,12 +14,37 @@ process.on('uncaughtException', e => { log('crash ' + (e.stack || e)); process.e
 const dpapi = (op, text) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${op}($b,$null,'CurrentUser')))`], { input: text, encoding: 'utf8', windowsHide: true }).trim();
 const seal = o => { const b = Buffer.from(JSON.stringify(o)).toString('base64'); return WIN ? { dpapi: dpapi('Protect', b) } : { plain: b }; };
 const open = s => JSON.parse(Buffer.from(s.dpapi ? dpapi('Unprotect', s.dpapi) : s.plain, 'base64').toString());
+
+// Installs itself once (with a desktop icon), then keeps itself up to date from our own release page.
+// A download is used only if its SHA-256 matches the one GitHub publishes, and it starts at the next opening, never in the middle of a sale.
+const HOME = path.join(DATA, 'AlrewaqCashier.exe'), RELEASE = process.env.ALREWAQ_RELEASE || 'https://api.github.com/repos/abdullahka7575-cell/Alrewaq-cashier/releases/tags/windows';
+const sha = b => crypto.createHash('sha256').update(b).digest('hex'), SELF = WIN && sea, BUILD = SELF ? sha(fs.readFileSync(process.execPath)) : 'dev';
+const swap = f => { const old = HOME + '.' + Date.now() + '.old'; if (fs.existsSync(HOME)) fs.renameSync(HOME, old); try { fs.renameSync(f, HOME); } catch (e) { if (fs.existsSync(old)) fs.renameSync(old, HOME); throw e; } };
+function install() {
+  if (!SELF) return;
+  for (const f of fs.readdirSync(DATA)) if (/^AlrewaqCashier\.exe\.(\d+\.old|new)$/.test(f)) try { fs.unlinkSync(path.join(DATA, f)); } catch {}
+  if (process.execPath.toLowerCase() === HOME.toLowerCase()) return;
+  try {
+    if (!fs.existsSync(HOME) || sha(fs.readFileSync(HOME)) !== BUILD) { fs.copyFileSync(process.execPath, HOME + '.new'); swap(HOME + '.new'); }
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Alrewaq Cashier.lnk'));$s.TargetPath=$env:ALREWAQ_HOME;$s.Save()"], { windowsHide: true, env: { ...process.env, ALREWAQ_HOME: HOME } }, e => log(e ? 'shortcut ' + e.message : 'installed'));
+  } catch (e) { log('install ' + e.message); }
+}
+async function update() {
+  if (!SELF) return;
+  try {
+    const get = async (u, ms) => { const r = await fetch(u, { headers: { 'User-Agent': 'cashier' }, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r; };
+    const a = (await (await get(RELEASE, 20000)).json()).assets.find(x => x.name === 'AlrewaqCashier.exe'), want = /^sha256:([0-9a-f]{64})$/.exec(a.digest || '')[1];
+    if (fs.existsSync(HOME) && sha(fs.readFileSync(HOME)) === want) return;
+    const b = Buffer.from(await (await get(a.browser_download_url, 900000)).arrayBuffer()); if (sha(b) !== want) throw new Error('wrong file');
+    fs.writeFileSync(HOME + '.new', b); swap(HOME + '.new'); log('updated, used at next opening');
+  } catch (e) { log('update ' + e.message); }
+}
 const LINK = path.join(DATA, 'link.json');
 const saveFile = (f, t) => { fs.writeFileSync(f + '.tmp', t); fs.renameSync(f + '.tmp', f); };
 let link = null, store = null, sendErr = '';
 function loadLink() { if (!fs.existsSync(LINK)) return; try { const l = JSON.parse(fs.readFileSync(LINK, 'utf8')); link = { env: l.env, seller: l.seller, at: l.at, ...open(l.secret) }; store = new Store(path.join(DATA, link.env)); } catch (e) { link = null; store = null; sendErr = 'ما قدر البرنامج يفتح بيانات الربط على هذا الجهاز'; log('link load ' + e.message); } }
 
-const status = () => ({ app: 'alrewaq', version: VERSION, linked: !!link, env: link && link.env, seller: link && { name: link.seller.name, vat: link.seller.vat }, waiting: store ? store.count('wait') : 0, refused: store ? store.count('refused') : 0, error: sendErr, validTo: link && Z.certInfo(link.active.cert).validTo });
+const status = () => ({ app: 'alrewaq', version: VERSION, build: BUILD, linked: !!link, env: link && link.env, seller: link && { name: link.seller.name, vat: link.seller.vat }, waiting: store ? store.count('wait') : 0, refused: store ? store.count('refused') : 0, error: sendErr, validTo: link && Z.certInfo(link.active.cert).validTo });
 class Bad extends Error {}
 const need = (ok, m) => { if (!ok) throw new Bad(m); };
 
@@ -112,11 +137,11 @@ let took = 0;
 server.on('error', async e => {
   if (e.code !== 'EADDRINUSE') throw e;
   let v = null; try { v = (await (await fetch(`http://${HOST}/api/status`)).json()); } catch {}
-  if (took < 20 && (took || (v && v.app === 'alrewaq' && v.version !== VERSION))) {
+  if (took < 20 && (took || (v && v.app === 'alrewaq' && (v.version !== VERSION || v.build !== BUILD)))) {
     if (!took++) { log('replacing ' + v.version); try { await fetch(`http://${HOST}/api/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch {} }
     return setTimeout(() => server.listen(PORT, '127.0.0.1'), 300);
   }
   show(); setTimeout(() => process.exit(0), 1500);
 });
 server.listen(PORT, '127.0.0.1');
-server.on('listening', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); });
+server.on('listening', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); install(); setTimeout(update, 5000); setInterval(update, 6 * 3600e3); });
