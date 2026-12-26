@@ -212,26 +212,28 @@ const n2=n=>(Math.round(n*100)/100).toFixed(2);
 const LOCAL=location.hostname==='127.0.0.1';let H=null,busy=false;
 const call=async(p,b)=>{let x;try{x=await fetch('/api/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'})}catch{throw Error('برنامج الكاشير واقف. أغلق النافذة وافتحه من جديد')}const d=await x.json();if(!x.ok)throw Error(d.error);return d};
 const linked=()=>LOCAL&&S.linked;
-const mode=()=>{const t=!live()?'نسخة تجريبية':!linked()?'فاتورة ضريبية مبسطة':!H?'برنامج الربط واقف':H.refused?`${H.refused} فاتورة رفضتها الهيئة`:H.waiting?`مربوط، ${H.waiting} فاتورة تنتظر الإرسال`:H.env==='core'?'مربوط بالهيئة، كل الفواتير انرسلت':'مربوط بنظام المحاكاة';$('mode').textContent=t};
+const mode=()=>{const t=!S.biz.trial&&early()?'فواتير عادية، الضريبة تبدأ '+S.biz.from.split('-').reverse().join('/'):!live()?'نسخة تجريبية':!linked()?'فاتورة ضريبية مبسطة':!H?'برنامج الربط واقف':H.refused?`${H.refused} فاتورة رفضتها الهيئة`:H.waiting?`مربوط، ${H.waiting} فاتورة تنتظر الإرسال`:H.env==='core'?'مربوط بالهيئة، كل الفواتير انرسلت':'مربوط بنظام المحاكاة';$('mode').textContent=t};
 const poll=async()=>{if(!LOCAL)return;try{H=await call('status');if(!!S.linked!==H.linked){S.linked=H.linked;save()}}catch{H=null}mode()};
 // الأسعار كلها شاملة ضريبة 15%، فنطلع الضريبة من الإجمالي
-const vatOf=t=>r2(t*15/115),VAT_OK=v=>/^3\d{13}3$/.test(v||''),live=()=>VAT_OK(S.biz.vat)&&S.biz.name&&!S.biz.trial;
+const vatOf=t=>r2(t*15/115),VAT_OK=v=>/^3\d{13}3$/.test(v||''),today=()=>new Date(Date.now()+3*36e5).toISOString().slice(0,10),
+ // قبل تاريخ نفاذ التسجيل ممنوع تحصيل الضريبة: تطلع فاتورة عادية بدون ضريبة، ومن ذاك اليوم تصير ضريبية لحالها
+ early=()=>!!S.biz.from&&today()<S.biz.from,live=()=>VAT_OK(S.biz.vat)&&S.biz.name&&!S.biz.trial&&!early();
 // رمز الفاتورة المبسطة: خمس خانات (الاسم، الرقم الضريبي، الوقت، الإجمالي، الضريبة) بصيغة TLV ثم Base64
 function qrSvg(b,at,t,ready){const B=[];[b.name,b.vat,new Date(at).toISOString().replace(/\.\d+/,''),n2(t),n2(vatOf(t))].forEach((v,i)=>{const u=new TextEncoder().encode(v);B.push(i+1,u.length,...u)});
  const q=qrcode(0,ready?'L':'M');q.addData(ready||btoa(String.fromCharCode(...B)));q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
  return `<svg class="qr${ready?' big':''}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="رمز الفاتورة"><path d="${d}"/></svg>`}
 const pad=n=>String(n).padStart(6,'0');
-const paper=o=>{const p=parts(o),x=o.tx,b=x||S.biz,test=!x||x.test,cn=o.cn,at=cn?cn.at:o.at,v=vatOf(o.t),row=(a,c)=>`<div class="row"><span>${a}</span><b>${c}</b></div>`;
- return `<div class="paper"><img class="logo" alt="الرواق العنابي" src="img/logo-print.png">${b.name&&b.name!=='الرواق العنابي'?`<p><b>${esc(b.name)}</b></p>`:''}${b.addr?`<p>${esc(b.addr)}</p>`:''}${b.tel?`<p>هاتف: ${esc(b.tel)}</p>`:''}${b.cr?`<p>س.ت: ${esc(b.cr)}</p>`:''}<p>الرقم الضريبي: ${b.vat?`<b>${esc(b.vat)}</b>`:'لم يُضف بعد'}</p>
-<h4>${cn?'إشعار دائن للفاتورة الضريبية المبسطة':'فاتورة ضريبية مبسطة'}</h4><div class="no"><span>طلب رقم</span><b>${o.no}</b><span>${TYPES[o.type]}</span></div>
-${row(cn?'رقم الإشعار':'رقم الفاتورة',!x?'تجريبي '+o.no:pad(cn?cn.no:x.no))}${cn?row('عن فاتورة رقم',pad(x.no)):''}${row('التاريخ',time(at))}
+const paper=o=>{const p=parts(o),x=o.tx,b=x||S.biz,plain=!!o.plain,test=!plain&&(!x||x.test),cn=o.cn,at=cn?cn.at:o.at,v=vatOf(o.t),row=(a,c)=>`<div class="row"><span>${a}</span><b>${c}</b></div>`;
+ return `<div class="paper"><img class="logo" alt="الرواق العنابي" src="img/logo-print.png">${b.name&&b.name!=='الرواق العنابي'?`<p><b>${esc(b.name)}</b></p>`:''}${b.addr?`<p>${esc(b.addr)}</p>`:''}${b.tel?`<p>هاتف: ${esc(b.tel)}</p>`:''}${b.cr?`<p>${b.cr[0]==='7'?'الرقم الموحد':'س.ت'}: ${esc(b.cr)}</p>`:''}${plain?'':`<p>الرقم الضريبي: ${b.vat?`<b>${esc(b.vat)}</b>`:'لم يُضف بعد'}</p>`}
+<h4>${cn?'إشعار دائن للفاتورة الضريبية المبسطة':plain?'فاتورة مبيعات':'فاتورة ضريبية مبسطة'}</h4><div class="no"><span>طلب رقم</span><b>${o.no}</b><span>${TYPES[o.type]}</span></div>
+${plain?'':row(cn?'رقم الإشعار':'رقم الفاتورة',!x?'تجريبي '+o.no:pad(cn?cn.no:x.no))}${cn?row('عن فاتورة رقم',pad(x.no)):''}${row('التاريخ',time(at))}
 <table><thead><tr><th>الصنف</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead>${o.lines.map(l=>`<tbody><tr><td><b>${esc(l.n)}</b></td><td>${l.q}</td><td>${n2(l.p)}</td><td>${n2(l.p*l.q)}</td></tr><tr class="op"><td colspan="4">${l.o?l.o.split('، ').map(t=>`<span>${esc(t)}</span>`).join(''):''}</td></tr></tbody>`).join('')}</table>
-${row('الإجمالي قبل الضريبة',n2(o.t-v)+' ر.س')}${row('ضريبة القيمة المضافة 15%',n2(v)+' ر.س')}<div class="row tot"><b>${cn?'المبلغ المسترد':'الإجمالي'}</b><b>${n2(o.t)} ر.س</b></div><p>الأسعار شاملة ضريبة القيمة المضافة</p>
-${pay2(p)}${o.chg?row('المستلم كاش',n2(p.cash+o.chg)+' ر.س')+row('الباقي للعميل',n2(o.chg)+' ر.س'):''}${VAT_OK(b.vat)&&b.name?qrSvg(b,at,o.t,cn?cn.qr:x&&x.qr):'<div class="noqr">رمز QR يطلع بعد إضافة الرقم الضريبي</div>'}
+${plain?'':row('الإجمالي قبل الضريبة',n2(o.t-v)+' ر.س')+row('ضريبة القيمة المضافة 15%',n2(v)+' ر.س')}<div class="row tot"><b>${cn?'المبلغ المسترد':'الإجمالي'}</b><b>${n2(o.t)} ر.س</b></div>${plain?'':'<p>الأسعار شاملة ضريبة القيمة المضافة</p>'}
+${pay2(p)}${o.chg?row('المستلم كاش',n2(p.cash+o.chg)+' ر.س')+row('الباقي للعميل',n2(o.chg)+' ر.س'):''}${plain?'':VAT_OK(b.vat)&&b.name?qrSvg(b,at,o.t,cn?cn.qr:x&&x.qr):'<div class="noqr">رمز QR يطلع بعد إضافة الرقم الضريبي</div>'}
 ${o.void&&!cn?'<h4>ملغية</h4>':'<p><b>شكرًا لزيارتكم</b></p>'}${test?'<p class="test">نسخة تجريبية، ليست فاتورة رسمية</p>':''}</div>`};
-const stats=d=>{const O=S.orders.filter(o=>o.day===d),L=O.filter(o=>!o.void),x={O,L,t:0,vat:0,cash:0,card:0,types:{},items:{},v:O.length-L.length};L.forEach(o=>{const p=parts(o);x.t=r2(x.t+o.t);x.vat=r2(x.vat+vatOf(o.t));x.cash=r2(x.cash+p.cash);x.card=r2(x.card+p.card);const k=TYPES[o.type];x.types[k]=(x.types[k]||0)+1;o.lines.forEach(l=>x.items[l.n]=(x.items[l.n]||0)+l.q)});return x};
+const stats=d=>{const O=S.orders.filter(o=>o.day===d),L=O.filter(o=>!o.void),x={O,L,t:0,vat:0,cash:0,card:0,types:{},items:{},v:O.length-L.length};L.forEach(o=>{const p=parts(o);x.t=r2(x.t+o.t);if(!o.plain)x.vat=r2(x.vat+vatOf(o.t));x.cash=r2(x.cash+p.cash);x.card=r2(x.card+p.card);const k=TYPES[o.type];x.types[k]=(x.types[k]||0)+1;o.lines.forEach(l=>x.items[l.n]=(x.items[l.n]||0)+l.q)});return x};
 const top=m=>Object.entries(m).sort((a,b)=>b[1]-a[1]);
-const dayPaper=d=>{const x=stats(d),row=(a,c)=>`<div class="row"><span>${a}</span><b>${c}</b></div>`;return `<div class="paper"><img class="logo" alt="الرواق العنابي" src="img/logo-print.png"><h4>تقرير المبيعات اليومي</h4><div class="no"><span>يوم رقم</span><b>${d}</b></div>${x.O.length?row('أول فاتورة',time(x.O[0].at))+row('آخر فاتورة',time(x.O.at(-1).at)):''}<table><thead><tr><th>الصنف</th><th>العدد</th></tr></thead><tbody>${top(x.items).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table>${row('فواتير مدفوعة',x.L.length)}${row('فواتير ملغية',x.v)}${pay2(x)}${row('المبيعات قبل الضريبة',n2(x.t-x.vat)+' ر.س')}${row('ضريبة القيمة المضافة 15%',n2(x.vat)+' ر.س')}<div class="row tot"><b>الإجمالي</b><b>${n2(x.t)} ر.س</b></div></div>`};
+const dayPaper=d=>{const x=stats(d),row=(a,c)=>`<div class="row"><span>${a}</span><b>${c}</b></div>`;return `<div class="paper"><img class="logo" alt="الرواق العنابي" src="img/logo-print.png"><h4>تقرير المبيعات اليومي</h4><div class="no"><span>يوم رقم</span><b>${d}</b></div>${x.O.length?row('أول فاتورة',time(x.O[0].at))+row('آخر فاتورة',time(x.O.at(-1).at)):''}<table><thead><tr><th>الصنف</th><th>العدد</th></tr></thead><tbody>${top(x.items).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table>${row('فواتير مدفوعة',x.L.length)}${row('فواتير ملغية',x.v)}${pay2(x)}${x.vat?row('المبيعات قبل الضريبة',n2(x.t-x.vat)+' ر.س')+row('ضريبة القيمة المضافة 15%',n2(x.vat)+' ر.س'):''}<div class="row tot"><b>الإجمالي</b><b>${n2(x.t)} ر.س</b></div></div>`};
 // ورقة 80 مم بطول الفاتورة نفسها، بدون فراغ تحتها
 const printHtml=async h=>{const p=$('print');p.innerHTML=h;try{await Promise.race([p.querySelector('img')?.decode(),new Promise(f=>setTimeout(f,800))])}catch{}
  p.className='m';const mm=Math.ceil(p.offsetHeight*25.4/96)+4;p.className='';$('pg').textContent=`@page{size:80mm ${Math.max(mm,90)}mm;margin:0}`;window.print()};
@@ -263,6 +265,7 @@ const A={
  full(){setAmt(pay.f,String(fullOf()));payUI()},
  key(k){let v=pay.fresh?'':pay[pay.f];if(k==='x')v=v.slice(0,-1);else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else if(!/\.\d\d$/.test(v)&&v.length<8)v=(v==='0'?'':v)+k;setAmt(pay.f,v);payUI()},
  async done(i){const x=split();if(!x.ok||!S.cart.length||busy)return;const o={type:S.type,lines:S.cart,t:x.T,pay:pay.m,card:x.card,cash:x.cash,chg:x.chg};
+  if(!S.biz.trial&&early())o.plain=true;
   if(live()){const {name,vat,cr,addr,tel}=S.biz;o.tx={name,vat,cr,addr,tel};
    if(linked()){busy=true;pay.uid=pay.uid||crypto.randomUUID();
     try{const d=await call('invoice',{uid:pay.uid,lines:S.cart.map(l=>({n:l.o?`${l.n} (${l.o})`:l.n,p:l.p,q:l.q})),pay:[x.card&&'card',x.cash&&'cash'].filter(Boolean)});o.uid=pay.uid;o.at=d.at;o.tx={...o.tx,...d.seller,no:d.no,qr:d.qr,test:!H||H.env!=='core'}}catch(e){return payErr(e.message)}finally{busy=false}}
@@ -285,10 +288,10 @@ const A={
   if(!x.n)return toastIn('اكتب اسم الصنف');if(!x.p)return toastIn('اكتب السعر');const k=S.menu.items.findIndex(y=>y.id===x.id);k<0?S.menu.items.push(x):S.menu.items[k]=x;$('dlg').close();save();render();toast('انحفظ '+x.n)},
  biz(){const b=S.biz,ro=linked()?'readonly':'',F=(k,l,x='')=>`<div><label for="b_${k}">${l}</label><input id="b_${k}" value="${esc(b[k]||'')}" ${x}></div>`,N='inputmode="numeric"';
   show('بيانات الفاتورة','<button class="go" data-a="savebiz">حفظ</button>',`<div id="bizerr" role="alert" style="font-weight:700"></div>${linked()&&H?`<p><b>${H.env==='core'?'الكاشير مربوط بالهيئة':'الكاشير مربوط بنظام المحاكاة (تجربة)'}</b><br>${H.error?esc(H.error):H.waiting?H.waiting+' فاتورة تنتظر الإرسال':'كل الفواتير انرسلت'}${H.refused?`<br>${H.refused} فاتورة رفضتها الهيئة، تواصل مع اللي سوى لك البرنامج`:''}</p>`:''}
-  ${F('name','اسم المنشأة، مثل ما هو في شهادة الضريبة',ro)}${F('vat','الرقم الضريبي (15 رقم)',N+' maxlength="15" '+ro)}<div class="two">${F('cr','السجل التجاري'+(LOCAL?'':' (اختياري)'),N+' maxlength="10" '+ro)}${F('tel','الهاتف (اختياري)','inputmode="tel"')}</div>${F('addr','العنوان اللي يطلع في الفاتورة (اختياري)')}
+  ${F('name','اسم المنشأة، مثل ما هو في شهادة الضريبة',ro)}${F('vat','الرقم الضريبي (15 رقم)',N+' maxlength="15" '+ro)}<div class="two">${F('cr','السجل التجاري أو الرقم الموحد',N+' maxlength="10" '+ro)}${F('tel','الهاتف (اختياري)','inputmode="tel"')}</div>${F('addr','العنوان اللي يطلع في الفاتورة (اختياري)')}${F('from','تاريخ نفاذ التسجيل، من شهادة الضريبة','type="date"')}
   ${LOCAL?`<h3 style="margin:20px 0 4px">الربط مع الهيئة</h3><p style="color:var(--mute);margin:0">اكتب عنوانك الوطني، وبعدها رمز الربط من منصة فاتورة. الرمز صالح ساعة وحدة.</p><div class="two">${F('street','الشارع')}${F('building','رقم المبنى',N+' maxlength="4"')}</div><div class="two">${F('district','الحي')}${F('city','المدينة')}</div><div class="two">${F('postal','الرمز البريدي',N+' maxlength="5"')}<div><label for="l_env">نوع الربط</label><select id="l_env"><option value="simulation">محاكاة، للتجربة</option><option value="core" ${H&&H.env==='core'?'selected':''}>حقيقي، للبيع الفعلي</option></select></div></div><div class="two"><div><label for="l_otp">رمز الربط (OTP)</label><input id="l_otp" ${N} maxlength="6" autocomplete="off"></div><div style="align-self:end"><button data-a="link" style="width:100%">${linked()?'إعادة الربط':'اربط الكاشير'}</button></div></div>`:''}
   <label class="ck" style="margin-top:14px"><input type="checkbox" id="b_trial" ${b.trial?'checked':''}>وضع التجربة: يكتب «نسخة تجريبية» تحت الفاتورة وما يرسل شي للهيئة</label><p style="color:var(--mute)">لا تطفي وضع التجربة إلا إذا بدأت البيع الفعلي.${LOCAL?'':' الربط مع الهيئة يكون من كمبيوتر المحل.'}</p>${LOCAL?'<button data-a="quit">إيقاف البرنامج</button>':''}`)},
- savebiz(){const b=readBiz(),bad=b.vat&&!VAT_OK(b.vat)?'الرقم الضريبي لازم يكون 15 رقم، يبدأ بـ3 وينتهي بـ3':!b.trial&&!(b.vat&&b.name)?'اكتب الاسم والرقم الضريبي قبل تطفي وضع التجربة':'';
+ savebiz(){const b=readBiz(),bad=b.vat&&!VAT_OK(b.vat)?'الرقم الضريبي لازم يكون 15 رقم، يبدأ بـ3 وينتهي بـ3':!b.trial&&!(b.vat&&b.name)?'اكتب الاسم والرقم الضريبي قبل تطفي وضع التجربة':!b.trial&&!b.from?'اكتب تاريخ نفاذ التسجيل من شهادة الضريبة':'';
   if(bad)return bizErr(bad);S.biz=b;$('dlg').close();save();render();toast('انحفظت بيانات الفاتورة')},
  async link(){if(busy)return;const b=readBiz(),t=document.querySelector('[data-a=link]'),env=$('l_env').value,otp=digits($('l_otp').value);busy=true;t.disabled=true;t.textContent='جاري الربط...';
   try{const seller=Object.fromEntries(['name','vat','cr','street','building','district','city','postal'].map(k=>[k,b[k]]));H=await call('link',{seller,otp,env,from:env==='core'?S.txNo:1});S.biz=b;S.linked=true;save();render();A.biz();toast(env==='core'?'تم الربط مع الهيئة':'تم الربط مع نظام المحاكاة')}catch(e){bizErr(e.message);t.disabled=false;t.textContent='اربط الكاشير'}finally{busy=false}},
@@ -297,7 +300,7 @@ const A={
  close(){$('dlg').close()},undo(){undo&&undo();undo=null;hush();save();render()}};
 const payErr=m=>{payUI();$('chg').textContent=m};
 const digits=v=>v.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\s/g,''),bizErr=m=>{$('bizerr').textContent=m;$('dlg').scrollTop=0};
-const readBiz=()=>{const b={...S.biz,trial:$('b_trial').checked};['name','vat','cr','tel','addr','street','building','district','city','postal'].forEach(k=>{const f=$('b_'+k);if(f)b[k]=/^(vat|cr|tel|building|postal)$/.test(k)?digits(f.value):f.value.trim()});return b};
+const readBiz=()=>{const b={...S.biz,trial:$('b_trial').checked};['name','vat','cr','tel','addr','from','street','building','district','city','postal'].forEach(k=>{const f=$('b_'+k);if(f)b[k]=/^(vat|cr|tel|building|postal)$/.test(k)?digits(f.value):f.value.trim()});return b};
 const toastIn=m=>{edUI();$('dlg').querySelector('.db').insertAdjacentHTML('afterbegin',`<p role="alert" style="color:var(--text-main);font-weight:700">${m}</p>`);$('dlg').scrollTop=0};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;if(arm&&a!=='void')arm=null;const d=$('dlg').scrollTop;A[a](b.dataset.i,b.dataset.j);if(/^(opt|step|tab|gadd|gdel|cadd|cdel|got)$/.test(a))$('dlg').scrollTop=d});
 document.addEventListener('change',async e=>{if(e.target.id!=='ef'||!e.target.files[0])return;const u=URL.createObjectURL(e.target.files[0]),im=new Image,x=ed.x;im.src=u;
@@ -309,7 +312,9 @@ document.addEventListener('input',e=>{const t=e.target,{e:k,i,j}=t.dataset,v=t.v
  if(t.id==='note')cur.note=v.trim();
  if(t.dataset.f){setAmt(t.dataset.f,v);const at=t.dataset.f;payUI();const n=$('f'+at);n.focus();n.setSelectionRange(v.length,v.length)}
  if(!k)return;const x=ed.x,g=x.g[i];({n(){x.n=v},p(){x.p=v},c(){x.c=+v},gt(){g.t=v},gp(){g.priced=t.checked},gm(){g.max=v},cl(){g.cs[j].l=v},cp(){g.cs[j].p=v}})[k]()});
-render();poll();if(LOCAL)setInterval(poll,20000);
+render();poll();
+try{const m=location.hash.match(/^#biz=([\w-]+)$/);if(m){history.replaceState(null,'',location.pathname);if(!linked()){const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));view='edit';render();A.biz();for(const k in d){const f=$('b_'+k);if(f&&typeof d[k]==='string')f.value=d[k]}bizErr('هذي بياناتك من الشهادات. راجعها واضغط حفظ')}}}catch{}
+if(LOCAL)setInterval(poll,20000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 navigator.storage?.persist?.().catch(()=>{});
 }
