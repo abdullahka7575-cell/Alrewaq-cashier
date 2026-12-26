@@ -41,7 +41,7 @@ main{flex:1;overflow:auto}
 .item{min-height:104px;border:0;border-radius:16px;background:var(--soft);text-align:start;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 .item b{font:700 16px/1.4 var(--head)}.item span{color:var(--text-main);font-weight:700}#menu .items{margin-top:14px}.item{overflow:hidden;padding:0 0 10px;justify-content:flex-start;gap:2px}.item b,.item span{padding:0 12px}.item b{margin-top:8px;flex:1}.item img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#780f16}
 .th{width:64px;height:48px;object-fit:cover;border-radius:10px;flex:none}.fb{border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:inherit;font-size:16px;cursor:pointer}.fb input{position:absolute;opacity:0;width:1px;min-height:0;height:1px;padding:0}.fb:focus-within{outline:3px solid var(--gold)}
-.step{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;margin-bottom:8px}.step button{font-size:26px;padding:0;min-height:56px}.step select{font-weight:700;font-size:18px;text-align:center;text-align-last:center}
+.step{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;margin-bottom:8px}.step button{font-size:26px;padding:0;min-height:56px}.step input{font-weight:700;font-size:20px;text-align:center}.gs section{margin-top:10px}.gs h3{margin:0 0 6px}.opts.few{grid-template-columns:repeat(3,1fr)}.opts.many{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}.opts.many button{padding:4px;min-height:52px}
 .item:active{background:var(--main);color:#fff}
 #cart{display:flex;flex-direction:column;border-inline-start:1px solid var(--line);overflow:hidden}
 .types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:12px}
@@ -79,7 +79,7 @@ label{display:block;font-size:14px;color:var(--mute)}label.ck{display:flex;gap:8
 .late{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 12px 8px;padding:6px 12px;background:var(--soft);border-radius:12px;font-weight:700}
 .three{grid-template-columns:repeat(3,1fr)}.amt{font:700 26px/1.2 var(--head);min-height:58px;direction:ltr;text-align:center}.amt.act{border:2px solid var(--main)}
 #chg{font:700 20px/1.4 var(--head);min-height:28px;margin:12px 0}.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;direction:ltr}.keys button{min-height:54px;font:700 22px/1 var(--head)}
-@media(min-width:760px){dialog.wide{width:740px}.pay{display:grid;grid-template-columns:1fr 1fr;gap:20px}}
+@media(min-width:760px){dialog.wide{width:740px}.gs{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.gs .full{grid-column:1/-1}.pay{display:grid;grid-template-columns:1fr 1fr;gap:20px}}
 #print{display:none}
 @page{margin:3mm}
 @media print{html,body{height:auto;overflow:visible;background:#fff;display:block;padding:0}body>*{display:none!important}body>#print{display:block!important}#print .paper{width:72mm;max-width:100%;margin:0 auto;border:0;padding:0;font-size:13px;color:#000}}
@@ -137,13 +137,20 @@ function report(){const x=stats(S.day),bars=(t,R,f)=>{const mx=Math.max(1,...R.m
  return `<div class="page"><div class="row head"><h2>تقرير يوم ${S.day}</h2>${endBtn()}</div><div class="sum"><div class="big">${sar(x.t)}</div>${x.L.length} فاتورة مدفوعة، و${x.v} ملغية</div>${x.L.length?bars('طريقة الدفع',[['كاش',x.cash],[CARD,x.card]],sar)+bars('الأصناف المباعة',top(x.items),v=>v):'<p class="empty">ما فيه مبيعات اليوم للحين.</p>'}
  ${S.days.length?`<h2 style="font-size:18px;margin-top:32px">الأيام المقفلة</h2>${S.days.slice(-60).reverse().map(d=>`<div class="rec"><div><b>يوم ${d.day}</b><small>أُغلق ${time(d.at)}، ${d.n} فاتورة</small></div><b>${sar(d.t)}</b><button data-a="oldday" data-i="${d.day}">التفاصيل</button></div>`).join('')}`:''}</div>`}
 function edit(){return `<div class="page"><h2>الأصناف والأسعار</h2><button class="go" data-a="new">إضافة صنف</button>${S.menu.items.map(x=>`<div class="rec">${x.img?`<img class="th" alt="" src="${esc(x.img)}">`:''}<div><b>${esc(x.n)}</b><small>${esc(S.menu.cats[x.c])}${x.g.length?'، '+esc(x.g.map(g=>g.t).join('، ')):''}${x.off?'، موقوف':''}</small></div><b>${sar(x.p)}</b><button data-a="toggle" data-i="${esc(x.id)}">${x.off?'تشغيل':'إيقاف'}</button><button data-a="editit" data-i="${esc(x.id)}">تعديل</button></div>`).join('')}</div>`}
-const long=g=>g.max<2&&g.cs.length>12;
-const quick=g=>{const n=g.cs.length,a=g.cs.map((_,j)=>j);if(!long(g))return a;return n>40?a.filter(j=>(j+1)%10===0).slice(0,10):a.slice(0,8)};
-const stepper=(g,i)=>{const j=cur.sel[i][0]??-1;return `<div class="step"><button data-a="step" data-i="${i}" data-j="1" aria-label="زيادة" ${j>=g.cs.length-1?'disabled':''}>+</button><select id="st${i}" data-st="${i}" aria-label="${esc(g.t)}">${j<0?'<option value="">اختر</option>':''}${g.cs.map((c,k)=>`<option value="${k}" ${k===j?'selected':''}>${esc(c.l)}${c.p?'، '+sar(c.p):''}</option>`).join('')}</select><button data-a="step" data-i="${i}" data-j="-1" aria-label="إنقاص" ${j<1?'disabled':''}>−</button></div>`};
-function pick(){const it=cur.it;const miss=it.g.some((g,i)=>!cur.sel[i].length);
- show(esc(it.n),`<b class="big">${sar(price(it,cur.sel))}</b><button class="go" data-a="add" ${miss?'disabled':''}>${miss?'كمّل الخيارات':cur.at>=0?'حفظ التعديل':'أضف للطلب'}</button>`,
- (/\d/.test(it.d||'')&&it.g.length?`<p style="color:var(--mute)">${esc(it.d)}</p>`:'')+it.g.map((g,i)=>`<h3>${esc(g.t)} ${g.max>1?`<small>إلى ${g.max} خيارات</small>`:''}</h3>${long(g)?stepper(g,i):''}<div class="opts">${quick(g).map(j=>[g.cs[j],j]).map(([c,j])=>`<button data-a="opt" data-i="${i}" data-j="${j}" aria-pressed="${cur.sel[i].includes(j)}" class="${cur.sel[i].includes(j)?'on':''}">${esc(c.l)}${c.p?`<br><b>${g.priced?'':'+'}${sar(c.p)}</b>`:''}</button>`).join('')}</div>`).join('')+`<h3>ملاحظة</h3><input id="note" value="${esc(cur.note)}" placeholder="اختياري">`)}
-function put(){const it=cur.it,o=[...it.g.map((g,i)=>(it.g.length>1?g.t+': ':'')+cur.sel[i].map(j=>g.cs[j].l).join(' + ')),cur.note].filter(Boolean).join('، '),l={id:it.id,n:it.n,o,note:cur.note,sel:cur.sel,p:price(it,cur.sel),q:1};
+// القوائم الطويلة جدًا (مثل 100 حبة): أزرار مختصرة وخانة يكتب فيها العدد
+const long=g=>g.max<2&&g.cs.length>40;
+const quick=g=>{const a=g.cs.map((_,j)=>j);return long(g)?a.filter(j=>j<10||(j+1)%5===0):a};
+// إذا كان النوع ميكس (ورق عنب وملفوف) صارت لكل واحد حرارته. حرارة الملفوف محفوظة في الخانة الأخيرة من sel
+const isType=g=>['ورق عنب','ملفوف'].every(n=>g.cs.some(c=>c.l===n)),isHeat=g=>g.t.includes('حرارة');
+const mixed=(it,sel)=>{const k=it.g.findIndex(isType);return k>=0&&(sel[k]||[]).some(j=>/ميكس/.test(it.g[k].cs[j].l))};
+const groups=(it,sel)=>{const m=mixed(it,sel),L=it.g.map((g,i)=>({g,i,t:g.t})),k=L.findIndex(x=>isType(x.g)),h=L.findIndex(x=>isHeat(x.g));if(k<0||h<0)return L;
+ const [H]=L.splice(h,1),at=L.findIndex(x=>isType(x.g))+1;L.splice(at,0,...(m?[{...H,t:'حرارة ورق العنب'},{...H,i:it.g.length,t:'حرارة الملفوف'}]:[H]));return L};
+const gAt=i=>cur.it.g[i]||cur.it.g.find(isHeat);
+const stepper=(g,i)=>{const j=cur.sel[i][0]??-1;return `<div class="step"><button data-a="step" data-i="${i}" data-j="1" aria-label="زيادة" ${j>=g.cs.length-1?'disabled':''}>+</button><input id="st${i}" data-st="${i}" inputmode="numeric" autocomplete="off" aria-label="${esc(g.t)}" placeholder="اكتب العدد من 1 إلى ${g.cs.length}" value="${j<0?'':parseInt(g.cs[j].l)}"><button data-a="step" data-i="${i}" data-j="-1" aria-label="إنقاص" ${j<1?'disabled':''}>−</button></div>`};
+function pick(){const it=cur.it,L=groups(it,cur.sel),miss=L.find(x=>!cur.sel[x.i]?.length);
+ show(esc(it.n),`<b class="big">${sar(price(it,cur.sel))}</b><button class="go" data-a="add" ${miss?'disabled':''}>${miss?'اختر '+esc(miss.t):cur.at>=0?'حفظ التعديل':'أضف للطلب'}</button>`,
+ (/\d/.test(it.d||'')&&it.g.length?`<p style="color:var(--mute)">${esc(it.d)}</p>`:'')+`<div class="gs">${L.map(({g,i,t},k)=>`<section class="${g.cs.length>3||(isType(g)&&mixed(it,cur.sel)&&L.slice(0,k).filter(x=>x.g.cs.length<4).length%2===0)?'full':''}"><h3>${esc(t)} ${g.max>1?`<small>إلى ${g.max} خيارات</small>`:''}</h3>${long(g)?stepper(g,i):''}<div class="opts ${g.cs.length>12?'many':g.cs.length<4?'few':''}">${quick(g).map(j=>[g.cs[j],j]).map(([c,j])=>`<button data-a="opt" data-i="${i}" data-j="${j}" aria-pressed="${cur.sel[i].includes(j)}" class="${cur.sel[i].includes(j)?'on':''}">${esc(c.l)}${c.p?`<br><b>${g.priced?'':'+'}${sar(c.p)}</b>`:''}</button>`).join('')}</div></section>`).join('')}</div><input id="note" style="margin-top:14px" value="${esc(cur.note)}" aria-label="ملاحظة" placeholder="ملاحظة (اختياري)">`);$('dlg').classList.add('wide')}
+function put(){const it=cur.it,o=[...groups(it,cur.sel).map(({g,i,t})=>(it.g.length>1?t+': ':'')+cur.sel[i].map(j=>g.cs[j].l).join(' + ')),cur.note].filter(Boolean).join('، '),l={id:it.id,n:it.n,o,note:cur.note,sel:cur.sel,p:price(it,cur.sel),q:1};
  if(cur.at>=0){l.q=S.cart[cur.at].q;S.cart[cur.at]=l}else{const e=S.cart.find(x=>x.id===l.id&&x.o===o&&x.p===l.p);e?e.q++:S.cart.push(l)}
  $('dlg').close();save();render()}
 const MIX='كاش + شبكة',CARD='شبكة / مدى',r2=n=>Math.round(n*100)/100;
@@ -185,9 +192,10 @@ function edUI(){const x=ed.x;show(ed.isNew?'صنف جديد':'تعديل صنف'
 const find=id=>S.menu.items.find(x=>x.id===id);
 const A={
  view(i){view=i;q='';open=false;render()},cat(i){cat=+i;render()},type(i){S.type=+i;save();render()},cart(){open=!open;render()},
- item(i){const it=copy(find(i));cur={it,sel:it.g.map(()=>[]),note:'',at:-1};it.g.length?pick():put()},
- line(i){const l=S.cart[i],f=find(l.id);if(!f)return toast('الصنف انحذف من القائمة');const it=copy(f);cur={it,at:+i,note:l.note||'',sel:it.g.map((g,k)=>(l.sel[k]||[]).filter(j=>j<g.cs.length))};pick()},
- opt(i,j){const g=cur.it.g[i],s=cur.sel[i];j=+j;if(g.max<2)cur.sel[i]=[j];else if(s.includes(j))cur.sel[i]=s.filter(v=>v!==j);else if(s.length<g.max)s.push(j);else return toast('الحد '+g.max+' خيارات، شيل واحد أول');
+ item(i){const it=copy(find(i));cur={it,sel:[...it.g.map(()=>[]),[]],note:'',at:-1};it.g.length?pick():put()},
+ line(i){const l=S.cart[i],f=find(l.id);if(!f)return toast('الصنف انحذف من القائمة');const it=copy(f);cur={it,at:+i,note:l.note||'',sel:[...it.g,it.g.find(isHeat)||{cs:[]}].map((g,k)=>(l.sel?.[k]||[]).filter(j=>j<g.cs.length))};pick()},
+ opt(i,j){const g=gAt(i),s=cur.sel[i],was=mixed(cur.it,cur.sel);j=+j;if(g.max<2)cur.sel[i]=[j];else if(s.includes(j))cur.sel[i]=s.filter(v=>v!==j);else if(s.length<g.max)s.push(j);else return toast('الحد '+g.max+' خيارات، شيل واحد أول');
+  if(was!==mixed(cur.it,cur.sel)){const h=cur.it.g.findIndex(isHeat);if(h>=0)cur.sel[h]=[];cur.sel[cur.it.g.length]=[]}
   if(cur.it.g.length===1&&!long(g)&&g.max<2&&cur.at<0&&!cur.note)put();else pick()},
  add(){put()},step(i,d){cur.sel[i]=[Math.min(cur.it.g[i].cs.length-1,Math.max(0,(cur.sel[i][0]??-1)+ +d))];pick()},
  plus(i){S.cart[i].q++;save();render()},minus(i){if(S.cart[i].q<2)return A.del(i);S.cart[i].q--;save();render()},
@@ -220,7 +228,7 @@ document.addEventListener('change',async e=>{if(e.target.id!=='ef'||!e.target.fi
  try{await im.decode();const c=document.createElement('canvas');c.width=400;c.height=300;const k=Math.max(400/im.width,300/im.height),w=im.width*k,h=im.height*k;c.getContext('2d').drawImage(im,(400-w)/2,(300-h)/2,w,h);x.img=c.toDataURL('image/jpeg',.8);if(ed&&ed.x===x)edUI()}catch{toast('ما قدرت أفتح الصورة')}URL.revokeObjectURL(u)});
 document.addEventListener('focusin',e=>{const f=e.target.dataset?.f;if(f&&pay.f!==f){pay.f=f;payUI();$('f'+f).focus()}});
 document.addEventListener('input',e=>{const t=e.target,{e:k,i,j}=t.dataset,v=t.value;
- if(t.dataset.st){if(v!==''){cur.sel[t.dataset.st]=[+v];pick()}return}
+ if(t.dataset.st){const k=t.dataset.st,n=num(v),x=cur.it.g[k].cs.findIndex(c=>parseInt(c.l)===n);cur.sel[k]=x<0?[]:[x];const at=$('dlg').scrollTop;pick();$('dlg').scrollTop=at;const f=$('st'+k);if(x<0)f.value=v;f.focus();f.setSelectionRange(f.value.length,f.value.length);return}
  if(t.id==='q'){q=v;$('recs').innerHTML=recs();return}
  if(t.id==='note')cur.note=v.trim();
  if(t.dataset.f){setAmt(t.dataset.f,v);const at=t.dataset.f;payUI();const n=$('f'+at);n.focus();n.setSelectionRange(v.length,v.length)}
