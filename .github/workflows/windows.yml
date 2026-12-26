@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['desktop/**', 'zatca/**', '.github/workflows/windows.yml']
+    paths: ['desktop/**', 'zatca/**', 'index.html', 'menu.js', 'qr.js', 'sw.js', 'img/**', '.github/workflows/windows.yml']
 permissions:
   contents: write
 jobs:

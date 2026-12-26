@@ -90,7 +90,7 @@ function show() {
   if (process.env.ALREWAQ_NO_WINDOW) return; const url = `http://${HOST}/`; if (!WIN) return console.log(url);
   const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean), exe = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap(x => dirs.map(d => path.join(d, x))).find(f => fs.existsSync(f));
   // kiosk-printing sends the receipt straight to the default printer, without a dialog.
-  if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--kiosk-printing', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
+  if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--kiosk-printing', '--no-first-run', '--disable-features=Translate,msEdgeTranslate', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
 }
 server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; show(); setTimeout(() => process.exit(0), 1500); });
 server.listen(PORT, '127.0.0.1', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); });

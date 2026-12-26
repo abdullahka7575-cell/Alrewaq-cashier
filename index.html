@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>كاشير الرواق العنابي</title>
+<html lang="ar" dir="rtl" translate="no"><head><meta charset="utf-8">
+<meta name="google" content="notranslate"><title>كاشير الرواق العنابي</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#780f16">
@@ -310,7 +310,7 @@ document.addEventListener('input',e=>{const t=e.target,{e:k,i,j}=t.dataset,v=t.v
  if(t.dataset.f){setAmt(t.dataset.f,v);const at=t.dataset.f;payUI();const n=$('f'+at);n.focus();n.setSelectionRange(v.length,v.length)}
  if(!k)return;const x=ed.x,g=x.g[i];({n(){x.n=v},p(){x.p=v},c(){x.c=+v},gt(){g.t=v},gp(){g.priced=t.checked},gm(){g.max=v},cl(){g.cs[j].l=v},cp(){g.cs[j].p=v}})[k]()});
 render();poll();if(LOCAL)setInterval(poll,20000);
-if(!LOCAL&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 navigator.storage?.persist?.().catch(()=>{});
 }
 </script></body></html>
