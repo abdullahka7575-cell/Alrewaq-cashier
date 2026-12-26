@@ -1,0 +1,96 @@
+// The shop computer program: serves the cashier page on this computer only, signs invoices and reports them.
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process');
+const Z = require('../zatca/zatca.js'), { makeCsr } = require('./csr.js'), { Store } = require('./store.js');
+let sea = null; try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
+const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.0.0';
+const DATA = process.env.ALREWAQ_DATA || path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), '.local', 'share'), 'AlrewaqCashier');
+const ENVS = process.env.ALREWAQ_SANDBOX ? ['core', 'simulation', 'developer-portal'] : ['core', 'simulation'];
+fs.mkdirSync(DATA, { recursive: true });
+const log = m => { try { const f = path.join(DATA, 'log.txt'); if (fs.existsSync(f) && fs.statSync(f).size > 2e6) fs.renameSync(f, f + '.old'); fs.appendFileSync(f, new Date().toISOString() + ' ' + m + '\n'); } catch {} };
+process.on('uncaughtException', e => { log('crash ' + (e.stack || e)); process.exit(1); });
+
+// Secrets are tied to this Windows user (DPAPI), so a copied file is useless elsewhere.
+const dpapi = (op, text) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${op}($b,$null,'CurrentUser')))`], { input: text, encoding: 'utf8', windowsHide: true }).trim();
+const seal = o => { const b = Buffer.from(JSON.stringify(o)).toString('base64'); return WIN ? { dpapi: dpapi('Protect', b) } : { plain: b }; };
+const open = s => JSON.parse(Buffer.from(s.dpapi ? dpapi('Unprotect', s.dpapi) : s.plain, 'base64').toString());
+const LINK = path.join(DATA, 'link.json');
+const saveFile = (f, t) => { fs.writeFileSync(f + '.tmp', t); fs.renameSync(f + '.tmp', f); };
+let link = null, store = null, sendErr = '';
+function loadLink() { if (!fs.existsSync(LINK)) return; try { const l = JSON.parse(fs.readFileSync(LINK, 'utf8')); link = { env: l.env, seller: l.seller, at: l.at, ...open(l.secret) }; store = new Store(path.join(DATA, link.env)); } catch (e) { link = null; store = null; sendErr = 'ما قدر البرنامج يفتح بيانات الربط على هذا الجهاز'; log('link load ' + e.message); } }
+
+const status = () => ({ app: 'alrewaq', version: VERSION, linked: !!link, env: link && link.env, seller: link && { name: link.seller.name, vat: link.seller.vat }, waiting: store ? store.count('wait') : 0, refused: store ? store.count('refused') : 0, error: sendErr, validTo: link && Z.certInfo(link.active.cert).validTo });
+class Bad extends Error {}
+const need = (ok, m) => { if (!ok) throw new Bad(m); };
+
+async function doLink({ seller: s, otp, env, from }) {
+  need(ENVS.includes(env), 'اختر نوع الربط'); need(/^\d{6}$/.test(otp || ''), 'رمز الربط لازم يكون 6 أرقام');
+  for (const [k, m] of [['name', 'اسم المنشأة'], ['cr', 'السجل التجاري'], ['street', 'الشارع'], ['district', 'الحي'], ['city', 'المدينة']]) need(String(s[k] || '').trim(), 'اكتب ' + m);
+  need(/^3\d{13}3$/.test(s.vat || ''), 'الرقم الضريبي لازم يكون 15 رقم، يبدأ بـ3 وينتهي بـ3'); need(/^\d{10}$/.test(s.cr), 'السجل التجاري لازم يكون 10 أرقام'); need(/^\d{4}$/.test(s.building || ''), 'رقم المبنى لازم يكون 4 أرقام'); need(/^\d{5}$/.test(s.postal || ''), 'الرمز البريدي لازم يكون 5 أرقام');
+  need(Buffer.byteLength(s.name) <= 255, 'اسم المنشأة طويل');
+  if (link && store) need(!store.count('wait'), 'فيه فواتير تنتظر الإرسال. انتظر لين تنرسل وبعدها أعد الربط');
+  const seller = Object.fromEntries(['name', 'vat', 'cr', 'street', 'building', 'district', 'city', 'postal'].map(k => [k, String(s[k]).trim()]));
+  const { csr, key } = makeCsr({ name: seller.name, vat: seller.vat, branch: seller.name, unit: 'POS-1', serial: `1-Alrewaq|2-Cashier|3-${crypto.randomUUID()}`, address: `${seller.building} ${seller.street}` }, env);
+  const A = Z.api(env); let cc;
+  try { cc = await A.register(csr, otp); } catch (e) { log('register ' + e.message); throw new Bad(/fetch|timeout|network/i.test(e.message) ? 'ما قدرت أوصل لنظام الهيئة. تأكد من النت' : 'الهيئة ما قبلت الرمز أو البيانات. طلّع رمز جديد وتأكد من الرقم الضريبي'); }
+  // The authority wants one sample of each document before it activates the device.
+  const base = { at: Date.now() - 5000, pay: ['cash'], lines: [{ n: 'فاتورة فحص', p: 1, q: 1 }] }, ref = { no: '1', reason: 'فحص' }; let pih = Z.FIRST_PIH, icv = 1;
+  for (const extra of [{}, { refund: ref }, { debit: ref }]) { const d = Z.sign({ ...base, ...extra, no: String(icv), uuid: crypto.randomUUID(), icv, pih }, seller, key, cc.cert), r = await A.check(d, cc); if (r.status !== 200 && r.status !== 202) { log('check ' + r.status + ' ' + JSON.stringify(r.data)); throw new Bad('فاتورة الفحص انرفضت من الهيئة. صوّر لي هذي الرسالة: ' + ((r.data.validationResults || {}).errorMessages || []).map(m => m.code).join(', ')); } pih = d.hash; icv++; }
+  let active; try { active = await A.activate(cc); } catch (e) { log('activate ' + e.message); throw new Bad('الهيئة ما فعّلت الجهاز. طلّع رمز جديد وجرّب مرة ثانية'); }
+  saveFile(LINK, JSON.stringify({ env, seller, at: Date.now(), secret: seal({ key, active }) })); loadLink(); need(link, sendErr);
+  if (Number.isInteger(from) && from > store.next) store.append({ t: 'from', no: from });
+  sendErr = ''; log('linked ' + env); return status();
+}
+
+const out = d => ({ no: d.no, qr: d.qr, at: d.at, seller: { name: link.seller.name, vat: link.seller.vat, cr: link.seller.cr } });
+function issue(id, body) {
+  need(link, 'الكاشير غير مربوط بالهيئة'); const old = store.docs.get(id); if (old) return out(old);
+  const no = store.next, uuid = crypto.randomUUID(), at = Date.now(), doc = { ...body, no: String(no).padStart(6, '0'), uuid, at, icv: store.icv + 1, pih: store.pih || Z.FIRST_PIH };
+  const s = Z.sign(doc, link.seller, link.key, link.active.cert);
+  const d = store.add({ id, no, uuid, at, icv: doc.icv, hash: s.hash, qr: s.qr, total: s.total, vat: s.vat, lines: body.lines, pay: body.pay }, s.xml); setTimeout(send, 50); return out(d);
+}
+function invoice(b) {
+  need(/^[\w-]{8,64}$/.test(b.uid || '') && Array.isArray(b.lines) && b.lines.length && b.lines.length < 500, 'بيانات الفاتورة ناقصة');
+  const lines = b.lines.map(l => { need(typeof l.n === 'string' && l.p > 0 && l.p < 1e6 && Number.isInteger(l.q) && l.q > 0 && l.q < 1e5, 'صنف سعره أو عدده غير صحيح'); return { n: l.n.slice(0, 900), p: l.p, q: l.q }; });
+  return issue('s-' + b.uid, { lines, pay: (b.pay || []).filter(p => p === 'cash' || p === 'card') });
+}
+function refund(b) { const o = store && store.docs.get('s-' + b.uid); need(o, 'ما لقيت الفاتورة الأصلية'); return issue('r-' + b.uid, { lines: o.lines, pay: o.pay, refund: { no: String(o.no).padStart(6, '0'), reason: 'إلغاء الطلب' } }); }
+
+// Reports waiting invoices in order. Without internet they stay in the log and go out later.
+let busy = false;
+async function send() {
+  if (busy || !link) return; busy = true;
+  try { const L = link, S = store, A = Z.api(L.env);
+    for (const d of S.waiting()) {
+      const xml = fs.readFileSync(S.xmlPath(d), 'utf8'); let r;
+      try { r = await A.report({ xml, hash: d.hash, uuid: d.uuid }, L.active); } catch (e) { sendErr = 'ما فيه اتصال بالهيئة. الفواتير محفوظة وبتنرسل لحالها'; break; }
+      if (r.status === 200 || r.status === 202 || r.status === 409) { S.status(d.id, 'sent'); sendErr = ''; }
+      else if (r.status === 400) { const c = ((r.data.validationResults || {}).errorMessages || []).map(m => m.code).join(', '); S.status(d.id, 'refused', c); log('refused ' + d.no + ' ' + JSON.stringify(r.data).slice(0, 2000)); }
+      else { sendErr = r.status === 401 ? 'الهيئة ما قبلت شهادة الجهاز. لازم تعيد الربط' : 'نظام الهيئة ما رد. بنحاول مرة ثانية'; log('report ' + r.status); break; }
+    }
+  } catch (e) { log('send ' + e.message); } finally { busy = false; }
+}
+
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webmanifest: 'application/manifest+json' };
+const FILES = require('./files.json');
+const asset = f => sea ? Buffer.from(sea.getAsset(f)) : fs.readFileSync(path.join(__dirname, '..', f));
+const API = { 'POST /api/link': doLink, 'POST /api/invoice': invoice, 'POST /api/refund': refund, 'GET /api/status': status, 'POST /api/quit': () => { setTimeout(() => process.exit(0), 200); return { ok: true }; } };
+const server = http.createServer(async (q, a) => {
+  const json = (c, o) => { a.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); a.end(JSON.stringify(o)); };
+  // Only our own page may talk to us: blocks other sites and DNS tricks.
+  if (q.headers.host !== HOST || (q.headers.origin && q.headers.origin !== 'http://' + HOST)) return json(403, { error: 'forbidden' });
+  const p = decodeURIComponent(q.url.split('?')[0]), h = API[q.method + ' ' + p];
+  try {
+    if (h) { let b = {}; if (q.method === 'POST') { if (!/^application\/json/.test(q.headers['content-type'] || '')) return json(415, { error: 'json only' }); let t = ''; for await (const c of q) { t += c; if (t.length > 1e6) return json(413, { error: 'too big' }); } b = JSON.parse(t || '{}'); } return json(200, await h(b)); }
+    const f = p === '/' ? 'index.html' : p.slice(1); if (q.method !== 'GET' || !FILES.includes(f)) return json(404, { error: 'not found' });
+    a.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); a.end(asset(f));
+  } catch (e) { if (!(e instanceof Bad)) log(p + ' ' + (e.stack || e)); json(e instanceof Bad ? 400 : 500, { error: e instanceof Bad ? e.message : 'صار خطأ في البرنامج، جرّب مرة ثانية' }); }
+});
+function show() {
+  if (process.env.ALREWAQ_NO_WINDOW) return; const url = `http://${HOST}/`; if (!WIN) return console.log(url);
+  const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean), exe = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap(x => dirs.map(d => path.join(d, x))).find(f => fs.existsSync(f));
+  // kiosk-printing sends the receipt straight to the default printer, without a dialog.
+  if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--kiosk-printing', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
+}
+server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; show(); setTimeout(() => process.exit(0), 1500); });
+server.listen(PORT, '127.0.0.1', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); });

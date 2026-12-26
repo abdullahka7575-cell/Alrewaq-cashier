@@ -1,0 +1,33 @@
+name: Windows program
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'zatca/**', '.github/workflows/windows.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock esbuild@0.25.0 postject@1.0.0-alpha.6 rcedit@5.0.2
+      - name: Build
+        shell: pwsh
+        run: |
+          $env:SIGNTOOL = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Select -Last 1).FullName
+          node desktop/build.js
+      - name: Try it on Windows
+        run: node desktop/smoke.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screen, path: dist/screen.png }
+      - name: Publish
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view windows >/dev/null 2>&1 || gh release create windows --title "برنامج كاشير الرواق العنابي للويندوز" --notes "نزّل AlrewaqCashier.exe وافتحه على كمبيوتر المحل." --target "$GITHUB_SHA"
+          gh release upload windows dist/AlrewaqCashier.exe --clobber
