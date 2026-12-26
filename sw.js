@@ -1,5 +1,5 @@
 // Network first so updates arrive, cached copy when offline.
-const C='alrewaq-cashier-v5',F=['./','menu.js','img/box-rewaq.jpg','img/box-family.jpg','img/box-lamma.jpg','img/box-jamaat.jpg','img/box-ennabi.jpg','img/waraq-malfoof-unified.jpg','img/samosa-unified.jpg','img/kibbeh-unified.jpg','img/fatteh-unified.jpg','img/mantoo-unified.jpg','img/frozen-samosa.jpg','img/frozen-kibbeh.jpg','manifest.webmanifest','icon-180.png','icon-512.png'];
+const C='alrewaq-cashier-v6',F=['./','menu.js','img/box-rewaq.jpg','img/box-family.jpg','img/box-lamma.jpg','img/box-jamaat.jpg','img/box-ennabi.jpg','img/waraq-malfoof-unified.jpg','img/samosa-unified.jpg','img/kibbeh-unified.jpg','img/fatteh-unified.jpg','img/mantoo-unified.jpg','img/frozen-samosa.jpg','img/frozen-kibbeh.jpg','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('alrewaq-cashier-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;

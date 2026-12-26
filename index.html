@@ -139,7 +139,7 @@ function report(){const x=stats(S.day),bars=(t,R,f)=>{const mx=Math.max(1,...R.m
 function edit(){return `<div class="page"><h2>الأصناف والأسعار</h2><button class="go" data-a="new">إضافة صنف</button>${S.menu.items.map(x=>`<div class="rec">${x.img?`<img class="th" alt="" src="${esc(x.img)}">`:''}<div><b>${esc(x.n)}</b><small>${esc(S.menu.cats[x.c])}${x.g.length?'، '+esc(x.g.map(g=>g.t).join('، ')):''}${x.off?'، موقوف':''}</small></div><b>${sar(x.p)}</b><button data-a="toggle" data-i="${esc(x.id)}">${x.off?'تشغيل':'إيقاف'}</button><button data-a="editit" data-i="${esc(x.id)}">تعديل</button></div>`).join('')}</div>`}
 // القوائم الطويلة جدًا (مثل 100 حبة): أزرار مختصرة وخانة يكتب فيها العدد
 const long=g=>g.max<2&&g.cs.length>40;
-const quick=g=>{const a=g.cs.map((_,j)=>j);return long(g)?a.filter(j=>j<10||(j+1)%5===0):a};
+const quick=g=>{const a=g.cs.map((_,j)=>j);return long(g)?a.filter(j=>j===0||(j+1)%5===0):a};
 // إذا كان النوع ميكس (ورق عنب وملفوف) صارت لكل واحد حرارته. حرارة الملفوف محفوظة في الخانة الأخيرة من sel
 const isType=g=>['ورق عنب','ملفوف'].every(n=>g.cs.some(c=>c.l===n)),isHeat=g=>g.t.includes('حرارة');
 const mixed=(it,sel)=>{const k=it.g.findIndex(isType);return k>=0&&(sel[k]||[]).some(j=>/ميكس/.test(it.g[k].cs[j].l))};
