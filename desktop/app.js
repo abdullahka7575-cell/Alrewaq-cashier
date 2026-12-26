@@ -1,9 +1,9 @@
 // The shop computer program: serves the cashier page on this computer only, signs invoices and reports them.
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFile, execFileSync } = require('child_process');
 const Z = require('../zatca/zatca.js'), { makeCsr } = require('./csr.js'), { Store } = require('./store.js');
 let sea = null; try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
-const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.0.0';
+const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.1.0';
 const DATA = process.env.ALREWAQ_DATA || path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), '.local', 'share'), 'AlrewaqCashier');
 const ENVS = process.env.ALREWAQ_SANDBOX ? ['core', 'simulation', 'developer-portal'] : ['core', 'simulation'];
 fs.mkdirSync(DATA, { recursive: true });
@@ -73,8 +73,23 @@ async function send() {
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webmanifest: 'application/manifest+json' };
 const FILES = require('./files.json');
+
+// Printer check and stop button. Only print jobs sent by this program are ever cancelled.
+const DOC = 'كاشير الرواق العنابي';
+const ps = body => new Promise((ok, no) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';$n=(Get-CimInstance Win32_Printer -Filter 'Default=TRUE').Name;` + body, 'utf16le').toString('base64')], { windowsHide: true, timeout: 20000, encoding: 'utf8' }, (e, o) => e ? no(e) : ok(o.trim())));
+const MINE = `@(Get-PrintJob -PrinterName $n | ? { $_.DocumentName -like '*${DOC}*' })`;
+async function printer() {
+  if (!WIN) throw new Bad('فحص الطابعة يشتغل على الويندوز بس');
+  const o = await ps(`if(!$n){'{}';exit};Add-Type -AssemblyName System.Drawing;$c=Get-CimInstance Win32_Printer -Filter 'Default=TRUE';$s=New-Object Drawing.Printing.PrinterSettings;$p=$s.DefaultPageSettings.PaperSize;$j=@(Get-PrintJob -PrinterName $n | Select -First 20 | %{@{id=$_.Id;mine=($_.DocumentName -like '*${DOC}*');pages=$_.TotalPages;printed=$_.PagesPrinted;state=[string]$_.JobStatus;size=$_.Size}});ConvertTo-Json -Depth 4 -Compress @{name=$n;driver=$c.DriverName;port=$c.PortName;offline=$c.WorkOffline;paper=$p.PaperName;w=[int]($p.Width*0.254);h=[int]($p.Height*0.254);jobs=$j}`);
+  log('printer ' + o); return JSON.parse(o);
+}
+async function printerStop() {
+  if (!WIN) throw new Bad('وقف الطباعة يشتغل على الويندوز بس');
+  const o = await ps(`$k=0;if($n){${MINE} | %{ Remove-PrintJob -PrinterName $n -ID $_.Id; $k++ }};$k`);
+  log('printer stop ' + o); return { stopped: +o };
+}
 const asset = f => sea ? Buffer.from(sea.getAsset(f)) : fs.readFileSync(path.join(__dirname, '..', f));
-const API = { 'POST /api/link': doLink, 'POST /api/invoice': invoice, 'POST /api/refund': refund, 'GET /api/status': status, 'POST /api/quit': () => { setTimeout(() => process.exit(0), 200); return { ok: true }; } };
+const API = { 'POST /api/link': doLink, 'POST /api/invoice': invoice, 'POST /api/refund': refund, 'GET /api/status': status, 'GET /api/printer': printer, 'POST /api/printer-stop': printerStop, 'POST /api/quit': () => { setTimeout(() => process.exit(0), 200); return { ok: true }; } };
 const server = http.createServer(async (q, a) => {
   const json = (c, o) => { a.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); a.end(JSON.stringify(o)); };
   // Only our own page may talk to us: blocks other sites and DNS tricks.
@@ -92,5 +107,16 @@ function show() {
   // kiosk-printing sends the receipt straight to the default printer, without a dialog.
   if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--kiosk-printing', '--no-first-run', '--disable-features=Translate,msEdgeTranslate', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
 }
-server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; show(); setTimeout(() => process.exit(0), 1500); });
-server.listen(PORT, '127.0.0.1', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); });
+// A newer download takes over from an older copy that is still running.
+let took = 0;
+server.on('error', async e => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  let v = null; try { v = (await (await fetch(`http://${HOST}/api/status`)).json()); } catch {}
+  if (took < 20 && (took || (v && v.app === 'alrewaq' && v.version !== VERSION))) {
+    if (!took++) { log('replacing ' + v.version); try { await fetch(`http://${HOST}/api/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch {} }
+    return setTimeout(() => server.listen(PORT, '127.0.0.1'), 300);
+  }
+  show(); setTimeout(() => process.exit(0), 1500);
+});
+server.listen(PORT, '127.0.0.1');
+server.on('listening', () => { log('start ' + VERSION); loadLink(); show(); send(); setInterval(send, 60000); });

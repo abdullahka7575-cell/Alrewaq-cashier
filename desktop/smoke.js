@@ -8,6 +8,22 @@ const post = async (p, b) => { const r = await fetch(B + p, { method: 'POST', he
 (async () => {
   fs.rmSync(D, { recursive: true, force: true }); let p = run(); console.log('started', await up());
   for (const f of ['/', '/menu.js', '/img/logo-print.png']) { const r = await fetch(B + f); if (r.status !== 200) throw new Error(f + r.status); }
+  // Paused test printer: our job must be cancelled, another program's job must stay.
+  fs.writeFileSync(path.join(D, 'p.ps1'), '\ufeff' + `$ErrorActionPreference='Stop'
+Get-PrinterDriver | % Name
+$d=(Get-PrinterDriver | ? Name -match 'PDF|Generic|XPS|OpenXPS' | Select -First 1).Name
+if(!$d){Add-PrinterDriver -Name 'Generic / Text Only';$d='Generic / Text Only'}
+Add-PrinterPort -Name 'C:\\alrewaq-test.prn'
+Add-Printer -Name 'TestPOS' -DriverName $d -PortName 'C:\\alrewaq-test.prn'
+$c=Get-CimInstance Win32_Printer -Filter "Name='TestPOS'"
+Invoke-CimMethod $c -MethodName SetDefaultPrinter | Out-Null
+Invoke-CimMethod $c -MethodName Pause | Out-Null
+Add-Type -AssemblyName System.Drawing
+foreach($t in 'كاشير الرواق العنابي','other program'){$x=New-Object Drawing.Printing.PrintDocument;$x.PrinterSettings.PrinterName='TestPOS';$x.DocumentName=$t;$x.PrintController=New-Object Drawing.Printing.StandardPrintController;$x.Print()}`);
+  console.log(execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${path.join(D, 'p.ps1')}"`).toString());
+  const g = async () => { const r = await fetch(B + '/api/printer'); return r.json(); }, g1 = await g(); console.log('printer', JSON.stringify(g1));
+  const st = await post('/api/printer-stop', {}); await W(1500); const g2 = await g(); console.log('stop', st, JSON.stringify(g2.jobs));
+  if (g1.name !== 'TestPOS' || g1.jobs.length !== 2 || st[1].stopped !== 1 || g2.jobs.length !== 1 || g2.jobs[0].mine) throw new Error('printer check failed');
   await W(9000); console.log('window:', execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process | ? { $_.CommandLine -match \'--app=http://127.0.0.1:8377\' } | Select -First 1 -Expand Name"').toString().trim());
   execSync(`powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save('dist\\screen.png');$c=New-Object Drawing.Bitmap $b,800,([int](800*$s.Height/$s.Width));$c.Save('dist\\small.jpg',[Drawing.Imaging.ImageFormat]::Jpeg)"`, { cwd: path.join(__dirname, '..') });
   for (const l of fs.readFileSync(path.join(__dirname, '..', 'dist', 'small.jpg')).toString('base64').match(/.{1,3000}/g)) console.log('SHOT ' + l);
