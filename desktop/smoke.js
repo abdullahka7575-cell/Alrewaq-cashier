@@ -9,7 +9,8 @@ const post = async (p, b) => { const r = await fetch(B + p, { method: 'POST', he
   fs.rmSync(D, { recursive: true, force: true }); let p = run(); console.log('started', await up());
   for (const f of ['/', '/menu.js', '/img/logo-print.png']) { const r = await fetch(B + f); if (r.status !== 200) throw new Error(f + r.status); }
   await W(9000); console.log('window:', execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process | ? { $_.CommandLine -match \'--app=http://127.0.0.1:8377\' } | Select -First 1 -Expand Name"').toString().trim());
-  execSync(`powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save('dist\\screen.png')"`, { cwd: path.join(__dirname, '..') });
+  execSync(`powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save('dist\\screen.png');$c=New-Object Drawing.Bitmap $b,800,([int](800*$s.Height/$s.Width));$c.Save('dist\\small.jpg',[Drawing.Imaging.ImageFormat]::Jpeg)"`, { cwd: path.join(__dirname, '..') });
+  for (const l of fs.readFileSync(path.join(__dirname, '..', 'dist', 'small.jpg')).toString('base64').match(/.{1,3000}/g)) console.log('SHOT ' + l);
   const seller = { name: 'مطعم تجريبي', vat: '399999999900003', cr: '1010010000', street: 'شارع التجربة', building: '1234', district: 'حي', city: 'الرياض', postal: '12345' };
   const l = await post('/api/link', { seller, otp: '123345', env: 'developer-portal' }); console.log('link', l);
   if (l[0] !== 200) { console.log(fs.readFileSync(path.join(D, 'log.txt'), 'utf8')); process.exitCode = 1; p.kill(); return; }
