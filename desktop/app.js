@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFile, execFileSync } = require('child_process');
 const Z = require('../zatca/zatca.js'), { makeCsr } = require('./csr.js'), { Store } = require('./store.js');
 let sea = null; try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
-const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.2.0';
+const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.3.0';
 const DATA = process.env.ALREWAQ_DATA || path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), '.local', 'share'), 'AlrewaqCashier');
 const ENVS = process.env.ALREWAQ_SANDBOX ? ['core', 'simulation', 'developer-portal'] : ['core', 'simulation'];
 fs.mkdirSync(DATA, { recursive: true });
@@ -40,11 +40,11 @@ async function update() {
   } catch (e) { log('update ' + e.message); }
 }
 const LINK = path.join(DATA, 'link.json');
-const saveFile = (f, t) => { fs.writeFileSync(f + '.tmp', t); fs.renameSync(f + '.tmp', f); };
-let link = null, store = null, sendErr = '';
+const saveFile = (f, t) => { const h = fs.openSync(f + '.tmp', 'w'); try { fs.writeFileSync(h, t); fs.fsyncSync(h); } finally { fs.closeSync(h); } fs.renameSync(f + '.tmp', f); };
+let link = null, store = null, sendErr = '', drift = 0;
 function loadLink() { if (!fs.existsSync(LINK)) return; try { const l = JSON.parse(fs.readFileSync(LINK, 'utf8')); link = { env: l.env, seller: l.seller, at: l.at, ...open(l.secret) }; store = new Store(path.join(DATA, link.env)); } catch (e) { link = null; store = null; sendErr = 'ما قدر البرنامج يفتح بيانات الربط على هذا الجهاز'; log('link load ' + e.message); } }
 
-const status = () => ({ app: 'alrewaq', version: VERSION, build: BUILD, linked: !!link, env: link && link.env, seller: link && { name: link.seller.name, vat: link.seller.vat }, waiting: store ? store.count('wait') : 0, refused: store ? store.count('refused') : 0, error: sendErr, validTo: link && Z.certInfo(link.active.cert).validTo });
+const status = () => ({ app: 'alrewaq', version: VERSION, build: BUILD, linked: !!link, broken: !link && fs.existsSync(LINK), env: link && link.env, seller: link && { name: link.seller.name, vat: link.seller.vat }, waiting: store ? store.count('wait') : 0, refused: store ? store.count('refused') : 0, error: sendErr, oldest: store && store.count('wait') ? store.waiting()[0].at : 0, drift, validTo: link && Z.certInfo(link.active.cert).validTo });
 class Bad extends Error {}
 const need = (ok, m) => { if (!ok) throw new Bad(m); };
 
@@ -67,19 +67,47 @@ async function doLink({ seller: s, otp, env, from }) {
   sendErr = ''; log('linked ' + env); return status();
 }
 
-const out = d => ({ no: d.no, qr: d.qr, at: d.at, seller: { name: link.seller.name, vat: link.seller.vat, cr: link.seller.cr } });
+const out = d => ({ env: link.env, no: d.no, qr: d.qr, at: d.at, seller: { name: link.seller.name, vat: link.seller.vat, cr: link.seller.cr } });
 function issue(id, body) {
   need(link, 'الكاشير غير مربوط بالهيئة'); const old = store.docs.get(id); if (old) return out(old);
   const no = store.next, uuid = crypto.randomUUID(), at = Date.now(), doc = { ...body, no: String(no).padStart(6, '0'), uuid, at, icv: store.icv + 1, pih: store.pih || Z.FIRST_PIH };
   const s = Z.sign(doc, link.seller, link.key, link.active.cert);
-  const d = store.add({ id, no, uuid, at, icv: doc.icv, hash: s.hash, qr: s.qr, total: s.total, vat: s.vat, lines: body.lines, pay: body.pay }, s.xml); setTimeout(send, 50); return out(d);
+  const d = store.add({ id, no, uuid, at, icv: doc.icv, hash: s.hash, qr: s.qr, total: s.total, vat: s.vat, lines: body.lines, pay: body.pay, ...(body.ref ? { ref: body.ref, why: body.refund.reason } : {}) }, s.xml); setTimeout(send, 50); return out(d);
 }
 function invoice(b) {
-  need(/^[\w-]{8,64}$/.test(b.uid || '') && Array.isArray(b.lines) && b.lines.length && b.lines.length < 500, 'بيانات الفاتورة ناقصة');
+  need(ID.test(b.uid || '') && Array.isArray(b.lines) && b.lines.length && b.lines.length < 500, 'بيانات الفاتورة ناقصة');
   const lines = b.lines.map(l => { need(typeof l.n === 'string' && l.p > 0 && l.p < 1e6 && Number.isInteger(l.q) && l.q > 0 && l.q < 1e5, 'صنف سعره أو عدده غير صحيح'); return { n: l.n.slice(0, 900), p: l.p, q: l.q }; });
-  return issue('s-' + b.uid, { lines, pay: (b.pay || []).filter(p => p === 'cash' || p === 'card') });
+  return issue('s-' + b.uid, { lines, pay: payOf(b.pay) });
 }
-function refund(b) { const o = store && store.docs.get('s-' + b.uid); need(o, 'ما لقيت الفاتورة الأصلية'); return issue('r-' + b.uid, { lines: o.lines, pay: o.pay, refund: { no: String(o.no).padStart(6, '0'), reason: 'إلغاء الطلب' } }); }
+const ID = /^[\w-]{8,64}$/, payOf = p => (Array.isArray(p) ? p : []).filter(x => x === 'cash' || x === 'card');
+/** Credit note for all or part of a sale. b.lines = [{ i, q }] picks lines by position; b.orig describes a sale made before linking. */
+function refund(b) {
+  need(link, 'الكاشير غير مربوط بالهيئة'); need(ID.test(b.rid || ''), 'بيانات المرتجع ناقصة');
+  const old = store.docs.get('r-' + b.rid); if (old) return out(old);
+  let doc, ref = b.uid; const p = b.orig;
+  if (p) { need(Number.isInteger(p.no) && p.no > 0 && p.no < store.next && Array.isArray(p.lines) && p.lines.length && p.lines.every(l => typeof l.n === 'string' && l.p > 0 && l.p < 1e6 && Number.isInteger(l.q) && l.q > 0), 'بيانات الفاتورة الأصلية ناقصة'); doc = p; ref = 'before-link-' + p.no; }
+  else need(ID.test(ref || ''), 'بيانات المرتجع ناقصة');
+  const s = store.sale(ref); doc = doc || s.doc; need(doc, 'ما لقيت الفاتورة الأصلية');
+  need(Array.isArray(b.lines) && b.lines.length && new Set(b.lines.map(l => l.i)).size === b.lines.length, 'اختر الأصناف المرتجعة');
+  const done = i => s.refunds.reduce((a, r) => a + r.lines.reduce((c, l, k) => c + ((l.i ?? k) === i ? l.q : 0), 0), 0);
+  const lines = b.lines.map(({ i, q }) => { const l = doc.lines[i]; need(l && Number.isInteger(q) && q > 0 && q <= l.q - done(i), 'العدد المرتجع أكثر من الباقي في الفاتورة'); return { n: l.n, p: l.p, q, i }; });
+  const pay = payOf(b.pay), reason = String(b.reason || '').trim().slice(0, 200); need(reason, 'اكتب سبب المرتجع');
+  return issue('r-' + b.rid, { lines, pay: pay.length ? pay : doc.pay, ref, refund: { no: String(doc.no).padStart(6, '0'), reason } });
+}
+/** Lets the page finish a sale or refund that was signed just before a crash. */
+function find({ id }) { const d = store && store.docs.get(String(id)); return d ? out(d) : {}; }
+const problems = () => store ? [...store.docs.values()].filter(d => d.status === 'refused').map(d => ({ no: d.no, at: d.at, total: d.total, note: d.note })) : [];
+
+// Copies of the cashier page's own data (menu, orders, closed days), so a broken browser profile loses nothing.
+const SAFE = path.join(DATA, 'backup'), copyName = n => { need(/^(state|day-\d{1,6})$/.test(n || ''), 'اسم غير صحيح'); return path.join(SAFE, n + '.json'); };
+function backup({ name, data }) {
+  const f = copyName(name), t = JSON.stringify(data); need(data && typeof data === 'object', 'بيانات ناقصة'); fs.mkdirSync(SAFE, { recursive: true });
+  // First save of each day keeps the previous copy under its date, for the last 30 days of use.
+  if (name === 'state' && fs.existsSync(f)) { const day = path.join(SAFE, 'old-' + new Date().toISOString().slice(0, 10) + '.json'); if (!fs.existsSync(day)) { fs.copyFileSync(f, day); for (const x of fs.readdirSync(SAFE).filter(x => x.startsWith('old-')).sort().slice(0, -30)) fs.unlinkSync(path.join(SAFE, x)); } }
+  saveFile(f, t); return { ok: true };
+}
+const restore = ({ name }) => { const f = copyName(name); return { data: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null }; };
+const audit = ({ by, what }) => { fs.appendFileSync(path.join(DATA, 'audit.jsonl'), JSON.stringify({ at: new Date().toISOString(), by: String(by || '').slice(0, 60), what: String(what || '').slice(0, 300) }) + '\n'); return { ok: true }; };
 
 // Reports waiting invoices in order. Without internet they stay in the log and go out later.
 let busy = false;
@@ -89,6 +117,8 @@ async function send() {
     for (const d of S.waiting()) {
       const xml = fs.readFileSync(S.xmlPath(d), 'utf8'); let r;
       try { r = await A.report({ xml, hash: d.hash, uuid: d.uuid }, L.active); } catch (e) { sendErr = 'ما فيه اتصال بالهيئة. الفواتير محفوظة وبتنرسل لحالها'; break; }
+      if (r.date) { const m = Math.round((Date.now() - r.date) / 60000); drift = Math.abs(m) > 5 ? m : 0; }
+      if (r.status === 202) log('warning ' + d.no + ' ' + JSON.stringify(r.data).slice(0, 2000));
       if (r.status === 200 || r.status === 202 || r.status === 409) { S.status(d.id, 'sent'); sendErr = ''; }
       else if (r.status === 400) { const c = ((r.data.validationResults || {}).errorMessages || []).map(m => m.code).join(', '); S.status(d.id, 'refused', c); log('refused ' + d.no + ' ' + JSON.stringify(r.data).slice(0, 2000)); }
       else { sendErr = r.status === 401 ? 'الهيئة ما قبلت شهادة الجهاز. لازم تعيد الربط' : 'نظام الهيئة ما رد. بنحاول مرة ثانية'; log('report ' + r.status); break; }
@@ -114,14 +144,14 @@ async function printerStop() {
   log('printer stop ' + o); return { stopped: +o };
 }
 const asset = f => sea ? Buffer.from(sea.getAsset(f)) : fs.readFileSync(path.join(__dirname, '..', f));
-const API = { 'POST /api/link': doLink, 'POST /api/invoice': invoice, 'POST /api/refund': refund, 'GET /api/status': status, 'GET /api/printer': printer, 'POST /api/printer-stop': printerStop, 'POST /api/quit': () => { setTimeout(() => process.exit(0), 200); return { ok: true }; } };
+const API = { 'POST /api/link': doLink, 'POST /api/invoice': invoice, 'POST /api/refund': refund, 'POST /api/find': find, 'GET /api/problems': problems, 'POST /api/backup': backup, 'POST /api/restore': restore, 'POST /api/log': audit, 'GET /api/status': status, 'GET /api/printer': printer, 'POST /api/printer-stop': printerStop, 'POST /api/quit': () => { setTimeout(() => process.exit(0), 200); return { ok: true }; } };
 const server = http.createServer(async (q, a) => {
   const json = (c, o) => { a.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); a.end(JSON.stringify(o)); };
   // Only our own page may talk to us: blocks other sites and DNS tricks.
   if (q.headers.host !== HOST || (q.headers.origin && q.headers.origin !== 'http://' + HOST)) return json(403, { error: 'forbidden' });
   const p = decodeURIComponent(q.url.split('?')[0]), h = API[q.method + ' ' + p];
   try {
-    if (h) { let b = {}; if (q.method === 'POST') { if (!/^application\/json/.test(q.headers['content-type'] || '')) return json(415, { error: 'json only' }); let t = ''; for await (const c of q) { t += c; if (t.length > 1e6) return json(413, { error: 'too big' }); } b = JSON.parse(t || '{}'); } return json(200, await h(b)); }
+    if (h) { let b = {}; if (q.method === 'POST') { if (!/^application\/json/.test(q.headers['content-type'] || '')) return json(415, { error: 'json only' }); const t = [], max = p === '/api/backup' ? 5e7 : 1e6; let n = 0; for await (const c of q) { t.push(c); n += c.length; if (n > max) return json(413, { error: 'too big' }); } b = JSON.parse(Buffer.concat(t).toString('utf8') || '{}'); } return json(200, await h(b)); }
     const f = p === '/' ? 'index.html' : p.slice(1); if (q.method !== 'GET' || !FILES.includes(f)) return json(404, { error: 'not found' });
     a.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); a.end(asset(f));
   } catch (e) { if (!(e instanceof Bad)) log(p + ' ' + (e.stack || e)); json(e instanceof Bad ? 400 : 500, { error: e instanceof Bad ? e.message : 'صار خطأ في البرنامج، جرّب مرة ثانية' }); }

@@ -79,7 +79,7 @@ function sign(doc, seller, key, cert) {
 /** env: developer-portal (sandbox), simulation, core (real). */
 function api(env) {
   const base = 'https://gw-fatoora.zatca.gov.sa/e-invoicing/' + env;
-  const call = async (path, body, headers) => { const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Version': 'V2', 'Accept-Language': 'ar', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); const t = await r.text(); let data; try { data = JSON.parse(t); } catch { data = t; } return { status: r.status, data }; };
+  const call = async (path, body, headers) => { const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Version': 'V2', 'Accept-Language': 'ar', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); const t = await r.text(); let data; try { data = JSON.parse(t); } catch { data = t; } return { status: r.status, data, date: Date.parse(r.headers.get('date')) || 0 }; };
   const auth = c => ({ Authorization: 'Basic ' + Buffer.from(c.token + ':' + c.secret).toString('base64') });
   const inv = s => ({ invoiceHash: s.hash, uuid: s.uuid, invoice: Buffer.from(s.xml).toString('base64') });
   const id = r => { if (r.status !== 200 || !r.data.binarySecurityToken) throw new Error('CSID ' + r.status + ' ' + JSON.stringify(r.data)); return { token: r.data.binarySecurityToken, secret: r.data.secret, requestId: r.data.requestID, cert: Buffer.from(r.data.binarySecurityToken, 'base64').toString() }; };

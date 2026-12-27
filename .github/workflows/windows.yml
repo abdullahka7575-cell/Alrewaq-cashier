@@ -25,7 +25,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screen, path: dist/screen.png }
+      # Only the main branch reaches the shop computer.
       - name: Publish
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
