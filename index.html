@@ -139,6 +139,8 @@ try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.menu){S={...S,...d};
 {const L=[S.cart,...S.held.map(h=>h.lines)].flat();if(!(S.mv>=4))splitWaraq(S.menu,L);if(!(S.mv>=6))addDish(S.menu,L);
  // السمبوسة المقلية والمفرزنة: إلى 3 حشوات
  if(!(S.mv>=7))S.menu.items.forEach(x=>{if(['item-samosa-unified','item-frozen-samosa'].includes(x.id))x.g.forEach(g=>{if(!g.priced&&g.max<3&&g.t==='الحشوة')g.max=3})})}
+// بوكس الضيافة انضاف للموقع في 2026-12-28
+if(!(S.mv>=8)&&!S.menu.items.some(x=>x.id==='item-box-dyafah'))S.menu.items.unshift({...copy(MENU.items.find(x=>x.id==='item-box-dyafah')),c:Math.max(0,S.menu.cats.indexOf('البوكسات'))});
 S.mv=MENU_V;S.biz={name:'الرواق العنابي',vat:'',cr:'',addr:'',tel:'',trial:true,...S.biz};S.txNo=S.txNo||1;S.days=S.days||[];S.users=S.users||[];
 if(!S.serial){S.orders.forEach((o,i)=>{o.serial=i+1;o.id=o.day+'-'+o.no});S.serial=S.orders.length+1}
 // المرتجعات سجل مستقل: كل مرتجع له رقمه وتاريخه وسببه. الإلغاءات القديمة ننقلها له
