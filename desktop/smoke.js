@@ -2,7 +2,8 @@
 'use strict';
 const { spawn, execSync } = require('child_process'), path = require('path'), os = require('os'), fs = require('fs');
 const D = path.join(os.tmpdir(), 'alrewaq-test'), B = 'http://127.0.0.1:8377', W = ms => new Promise(r => setTimeout(r, ms));
-const run = x => spawn(path.join(__dirname, '..', 'dist', 'AlrewaqCashier.exe'), [], { env: { ...process.env, ALREWAQ_DATA: D, ALREWAQ_SANDBOX: '1', ...x }, stdio: 'ignore' });
+// The published release is older than the build under test, so it must not be fetched here.
+const run = x => spawn(path.join(__dirname, '..', 'dist', 'AlrewaqCashier.exe'), [], { env: { ...process.env, ALREWAQ_DATA: D, ALREWAQ_SANDBOX: '1', ALREWAQ_RELEASE: 'http://127.0.0.1:9/none', ...x }, stdio: 'ignore' });
 const up = async () => { for (let i = 0; i < 60; i++) { try { return await (await fetch(B + '/api/status')).json(); } catch { await W(250); } } throw new Error('did not start'); };
 const post = async (p, b) => { const r = await fetch(B + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return [r.status, await r.json()]; };
 (async () => {
@@ -36,7 +37,7 @@ foreach($t in 'كاشير الرواق العنابي','other program'){$x=New-O
   // Self-install, then two updates from a local stand-in for the release page: a tampered one is refused, a good one is used at the next opening.
   await W(1500);
   const cr = require('crypto'), H = b => cr.createHash('sha256').update(b).digest('hex'), home = path.join(D, 'AlrewaqCashier.exe'), orig = fs.readFileSync(path.join(__dirname, '..', 'dist', 'AlrewaqCashier.exe')), next = Buffer.concat([orig, Buffer.from('next')]);
-  if (H(fs.readFileSync(home)) !== H(orig)) throw new Error('not installed');
+  if (H(fs.readFileSync(home)) !== H(orig)) throw new Error('not installed\n' + fs.readFileSync(path.join(D, 'log.txt'), 'utf8'));
   console.log('shortcut:', execSync(`powershell -NoProfile -Command "(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Alrewaq Cashier.lnk')).TargetPath"`).toString().trim());
   let digest = H(Buffer.from('other')); const rel = require('http').createServer((q, a) => q.url === '/f' ? a.end(next) : a.end(JSON.stringify({ assets: [{ name: 'AlrewaqCashier.exe', digest: 'sha256:' + digest, browser_download_url: 'http://127.0.0.1:8500/f' }] }))).listen(8500, '127.0.0.1');
   const go = () => spawn(home, [], { env: { ...process.env, ALREWAQ_DATA: D, ALREWAQ_SANDBOX: '1', ALREWAQ_NO_WINDOW: '1', ALREWAQ_RELEASE: 'http://127.0.0.1:8500/r' }, stdio: 'ignore' });
