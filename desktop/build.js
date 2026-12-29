@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..'), out = path.join(root, 'dist'), exe = pa
   fs.copyFileSync(process.execPath, exe);
   if (process.env.SIGNTOOL) execFileSync(process.env.SIGNTOOL, ['remove', '/s', exe], { stdio: 'inherit' });
   const { rcedit } = await import('rcedit');
-  await rcedit(exe, { icon: path.join(__dirname, 'app.ico'), 'version-string': { ProductName: 'Alrewaq Cashier', FileDescription: 'Alrewaq Cashier', CompanyName: 'Alrewaq Alennaby', OriginalFilename: 'AlrewaqCashier.exe', InternalName: 'AlrewaqCashier' }, 'product-version': '1.3.1', 'file-version': '1.3.1' });
+  await rcedit(exe, { icon: path.join(__dirname, 'app.ico'), 'version-string': { ProductName: 'Alrewaq Cashier', FileDescription: 'Alrewaq Cashier', CompanyName: 'Alrewaq Alennaby', OriginalFilename: 'AlrewaqCashier.exe', InternalName: 'AlrewaqCashier' }, 'product-version': '1.3.2', 'file-version': '1.3.2' });
   await require('postject').inject(exe, 'NODE_SEA_BLOB', fs.readFileSync(path.join(out, 'app.blob')), { sentinelFuse: 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2' });
   // Windows subsystem 2 = no black console window.
   const f = fs.openSync(exe, 'r+'), b = Buffer.alloc(4); fs.readSync(f, b, 0, 4, 0x3c); const at = b.readUInt32LE(0) + 0x5c; fs.readSync(f, b, 0, 2, at); if (b.readUInt16LE(0) !== 3) throw new Error('unexpected subsystem'); fs.writeSync(f, Buffer.from([2, 0]), 0, 2, at); fs.closeSync(f);
