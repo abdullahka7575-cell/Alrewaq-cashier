@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, execFile, execFileSync } = require('child_process');
 const Z = require('../zatca/zatca.js'), { makeCsr } = require('./csr.js'), { Store } = require('./store.js');
 let sea = null; try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
-const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.4.0';
+const WIN = process.platform === 'win32', PORT = +process.env.ALREWAQ_PORT || 8377, HOST = `127.0.0.1:${PORT}`, VERSION = '1.4.1';
 const DATA = process.env.ALREWAQ_DATA || path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), '.local', 'share'), 'AlrewaqCashier');
 const ENVS = process.env.ALREWAQ_SANDBOX ? ['core', 'simulation', 'developer-portal'] : ['core', 'simulation'];
 fs.mkdirSync(DATA, { recursive: true });
@@ -160,7 +160,7 @@ function show() {
   if (process.env.ALREWAQ_NO_WINDOW) return; const url = `http://${HOST}/`; if (!WIN) return console.log(url);
   const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean), exe = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap(x => dirs.map(d => path.join(d, x))).find(f => fs.existsSync(f));
   // kiosk-printing sends the receipt straight to the default printer, without a dialog.
-  if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--kiosk-printing', '--no-first-run', '--disable-features=Translate,msEdgeTranslate', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
+  if (exe) spawn(exe, ['--app=' + url, '--start-maximized', '--start-fullscreen', '--kiosk-printing', '--no-first-run', '--disable-features=Translate,msEdgeTranslate', '--no-default-browser-check', '--user-data-dir=' + path.join(DATA, 'window')], { detached: true, stdio: 'ignore' }).unref(); else spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
 }
 // A newer download takes over from an older copy that is still running.
 let took = 0;
