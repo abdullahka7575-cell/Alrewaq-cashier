@@ -304,7 +304,7 @@ const dayPaper=d=>{const x=stats(data(d)),e=S.days.find(y=>y.day===d)||{},row=(a
 let printAt=0,printed='';
 // ضغطة وحدة = ورقة وحدة: نفس الورقة ما تنرسل للطابعة مرة ثانية إلا بعد 5 ثواني
 const printHtml=async(h,n=1)=>{if(h===printed&&Date.now()-printAt<5000)return toast('الورقة انرسلت للطابعة، انتظر شوي');printAt=Date.now();printed=h;const p=$('print');p.innerHTML=h.repeat(n);try{await Promise.race([p.querySelector('img')?.decode(),new Promise(f=>setTimeout(f,800))])}catch{}
- p.className='m';const mm=Math.ceil(p.firstElementChild.offsetHeight*25.4/96)+4;p.className='';$('pg').textContent=`@page{size:80mm ${Math.max(mm,90)}mm;margin:0}`;window.print();if(LOCAL)toast('انرسلت للطابعة')};
+ p.className='m';const mm=Math.ceil(p.firstElementChild.offsetHeight*25.4/96)+4;p.className='';$('pg').textContent=LOCAL?'@page{size:72mm 297mm;margin:0}body>#print .paper{width:70mm}':`@page{size:80mm ${Math.max(mm,90)}mm;margin:0}`;window.print();if(LOCAL)toast('انرسلت للطابعة')};
 // كل فاتورة نسختين على كمبيوتر المحل، ونسخة وحدة على غيره
 const printPaper=o=>printHtml(paper(o),LOCAL?2:1),byId=i=>S.orders.find(o=>o.id===i)||data(parseInt(i)).orders.find(o=>o.id===i),backById=i=>[S.refunds,...[...seen.values()].map(d=>d.refunds)].flat().find(b=>b.id===i);
 function receipt(o,fresh){show((o.oid?'مرتجع طلب رقم ':'طلب رقم ')+o.no,`<button class="go" data-a="${o.oid?'printb':'print'}" data-i="${o.id}">طباعة</button>${LOCAL?'<button data-a="prnstop" style="min-height:54px">وقف الطباعة</button>':''}<button data-a="close" style="min-height:54px">${fresh?'طلب جديد':'رجوع'}</button>`,(o.chg?`<p class="big" style="text-align:center">الباقي للعميل ${sar(o.chg)}</p>`:'')+paper(o))}
